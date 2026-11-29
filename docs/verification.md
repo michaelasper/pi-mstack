@@ -35,7 +35,7 @@ These are maintenance checks, not filesystem isolation or protection against del
 
 `node scripts/attribution.mjs --output attribution.json` records separate CLI and SDK identity observations. Without `--output`, the script prints JSON to stdout and writes no manifest file. Run it from the repository root.
 
-The CLI path follows `tests/helpers.mjs`, including `MSTACK_PI_CLI`. Package metadata and sanitized `--version` output remain separate. SDK identity comes from module resolution, without importing the SDK. Missing identities appear as unavailable values, not fallback versions. The version probe uses a temporary home, a ten-second timeout, and a 4096-byte output limit.
+The CLI path comes from `scripts/pi-cli.mjs`, including `MSTACK_PI_CLI`. Package metadata and sanitized `--version` output remain separate. SDK identity comes from module resolution, without importing the SDK. Missing identities appear as unavailable values, not fallback versions. The version probe uses a temporary home, a ten-second timeout, and a 4096-byte output limit.
 
 If scratch cleanup fails, the script preserves the manifest and prints a fixed warning to stderr without error details or scratch paths. Temporary files may remain.
 
