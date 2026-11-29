@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { packed, isolated, captures, rpc, cli } from './helpers.mjs';
+import { packed, isolated, captures, rpc } from './helpers.mjs';
+import { cli } from '../scripts/pi-cli.mjs';
 import { validateSnapshot, walk, sha } from '../tools/importer.mjs';
 
 const artifact = packed();
@@ -13,15 +14,16 @@ test('tarball preserves source inventory and discoverable skill names', () => {
   const root = artifact.packageRoot;
   validateSnapshot(join(root, 'upstream/pstack'), JSON.parse(readFileSync(join(root, 'upstream/manifest.json'))));
   const names = walk(join(root, 'generated/skills')).filter(p => /^[^/]+\/SKILL.md$/.test(p));
-  assert.equal(names.length, 58);
+  assert.equal(names.length, 59);
   assert.ok(names.includes('make-bot-ui/SKILL.md'));
+  assert.ok(names.includes('reframe/SKILL.md'));
   assert.ok(!walk(join(root, 'generated')).some(p => p.includes('benny')));
 });
 
 test('tarball ships local agent sources and unchanged grounded agents', () => {
   const root = artifact.packageRoot;
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));
-  assert.equal(pkg.dependencies['pi-subagents'], '0.88.1');
+  assert.equal(pkg.dependencies['pi-subagents'], '0.90.0');
   assert.deepEqual(pkg.pi.subagents.agents, ['./generated/agents']);
   const index = JSON.parse(readFileSync(join(root, 'generated/index.json')));
   for (const name of ['pstack-local-explorer', 'pstack-local-worker']) {
@@ -45,7 +47,7 @@ test('packed CLI exports source bytes, modes, visibility and license independent
   const reconstructed = join(artifact.dir, 'reconstructed');
   execFileSync(process.execPath, ['tools/upstream.mjs', 'export', '--root', root, '--destination', reconstructed], { cwd: root });
   const manifest = JSON.parse(readFileSync(join(root, 'upstream/manifest.json')));
-  assert.equal(walk(reconstructed).length, 573);
+  assert.equal(walk(reconstructed).length, 642);
   for (const r of manifest.records) {
     assert.equal(sha(readFileSync(join(reconstructed, r.sourcePath))), r.sha256);
     assert.equal((statSync(join(reconstructed, r.sourcePath)).mode & 0o111) !== 0, r.gitMode === '100755');
@@ -139,7 +141,7 @@ test('real RPC packed mode, roles while off, busy refusal and retry, resume and 
   assert.ok(captures(iso.env).some(c => JSON.stringify(c.messages).includes('RPC_PROTOTYPE')));
   await client.send('new_session');
   const commands = (await client.send('get_commands')).commands;
-  assert.equal(commands.filter(c => c.source === 'skill').length, 58);
+  assert.equal(commands.filter(c => c.source === 'skill').length, 59);
   assert.equal((await client.send('prompt', { message: '/poteto-mode' })).disposition, 'handled');
   await client.send('prompt', { message: '/poteto-mode' });
   assert.equal((await client.send('get_entries')).entries.filter(e => e.customType === 'pi-mstack/mode').length, 1);

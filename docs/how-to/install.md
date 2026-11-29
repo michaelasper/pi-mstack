@@ -4,11 +4,11 @@ Use the npm package for normal use. Use a checkout only when contributing or tes
 
 ## Install from npm
 
-Prerequisites are npm, Node.js 22.19 or later, and Pi 1.5.0. See [compatibility](../reference/compatibility.md) for tested versions and platform limits.
+Prerequisites are npm, Node.js 22.19 or later, and Pi 1.7.0. See [compatibility](../reference/compatibility.md) for tested versions and platform limits.
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.7.19
-pi install npm:pi-subagents@0.88.1
+pi install npm:@trevonistrevon/pi-loop@0.8.2
+pi install npm:pi-subagents@0.90.0
 pi install npm:pi-mstack
 ```
 

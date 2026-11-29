@@ -8,7 +8,7 @@ import { inventory, validateSnapshot, digest, propose, accept, generate, acquire
 
 const root = process.cwd();
 const repo = join(root, '.cache/cursor-plugins');
-const commit = '2776ddd2355d6d6c8747d3964600f28daf62f049';
+const commit = '4d5593ed7f5d978ab643800443aad3d8c131d289';
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'mstack-import-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -18,15 +18,15 @@ function fixture(t) {
 
 test('pinned source accounts for every record and Git executable bit', () => {
   const manifest = JSON.parse(readFileSync('upstream/manifest.json'));
-  assert.equal(manifest.records.length, 573);
-  assert.equal(manifest.records.filter(r => r.gitMode === '100755').length, 6);
-  assert.equal(manifest.records.filter(r => /^skills\/[^/]+\/SKILL.md$/.test(r.sourcePath)).length, 58);
+  assert.equal(manifest.records.length, 642);
+  assert.equal(manifest.records.filter(r => r.gitMode === '100755').length, 5);
+  assert.equal(manifest.records.filter(r => /^skills\/[^/]+\/SKILL.md$/.test(r.sourcePath)).length, 59);
   validateSnapshot('upstream/pstack', manifest);
 });
 
 test('Git object inventory ignores checkout edits', { skip: !process.env.MSTACK_GIT_TESTS }, () => {
   const files = inventory({ repo, commit });
-  assert.equal(files.records.length, 573);
+  assert.equal(files.records.length, 642);
 });
 
 test('digest changes for template-only additions and vocabulary inventory changes', t => {

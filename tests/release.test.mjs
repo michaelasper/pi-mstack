@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, cpSync, readFileSync, writeFileSync, rmSync, appendFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, cpSync, readFileSync, writeFileSync, rmSync, appendFileSync, existsSync, symlinkSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { validateRelease, validateVersionAdvance, packRelease, verifyArtifact } from '../scripts/release.mjs';
@@ -12,6 +12,13 @@ function metadata() {
     lock: JSON.parse(readFileSync('package-lock.json', 'utf8')),
     changelog: readFileSync('CHANGELOG.md', 'utf8'),
   };
+}
+
+const shipped = ['package.json', 'package-lock.json', 'CHANGELOG.md', 'README.md', 'LICENSE', 'tsconfig.json', 'extensions', 'generated', 'upstream', 'port', 'tools', 'scripts', 'tests', 'docs'];
+
+function sourceCopy(root) {
+  for (const name of shipped) cpSync(name, join(root, name), { recursive: true });
+  symlinkSync(resolve('node_modules'), join(root, 'node_modules'));
 }
 
 test('release metadata binds a stable version, lockfile, changelog and exact tag', () => {
@@ -50,10 +57,14 @@ test('stable releases cannot reuse a version or move latest backwards', () => {
 test('release pack verifies the real archive and rejects changed bytes or identity', t => {
   const root = mkdtempSync(join(tmpdir(), 'mstack-release-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const name of ['package.json', 'package-lock.json', 'CHANGELOG.md', 'LICENSE', 'tsconfig.json', 'extensions', 'generated', 'upstream', 'port', 'tools', 'scripts', 'tests', 'docs']) cpSync(name, join(root, name), { recursive: true });
+  sourceCopy(root);
   const version = metadata().pkg.version;
   const result = packRelease(root, `v${version}`);
   assert.deepEqual(verifyArtifact(root, `v${version}`), result);
+  rmSync(join(root, 'node_modules'));
+  const verified = spawnSync(process.execPath, [join(root, 'scripts/release.mjs'), 'verify', '--tag', `v${version}`], { cwd: root, encoding: 'utf8' });
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.deepEqual(JSON.parse(verified.stdout), result);
   const archive = join(root, 'dist', result.filename);
   const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n');
   for (const name of ['package/scripts/release.mjs', 'package/CHANGELOG.md', 'package/generated/index.json']) assert.ok(entries.includes(name));
@@ -66,6 +77,17 @@ test('release pack verifies the real archive and rejects changed bytes or identi
   assert.throws(() => verifyArtifact(root), /integrity/);
 });
 
+test('release pack refuses a source that fails repository guardrails even with lifecycle scripts disabled', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mstack-release-guardrails-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  sourceCopy(root);
+  writeFileSync(join(root, 'extensions/pstack/shipping-leak.ts'), "import { packed } from '../../tests/helpers.mjs';\nexport const value = packed;\n");
+  assert.throws(() => packRelease(root, `v${metadata().pkg.version}`), /Repository guardrails failed/);
+  assert.equal(existsSync(join(root, 'dist')), false);
+  rmSync(join(root, 'extensions/pstack/shipping-leak.ts'));
+  assert.equal(packRelease(root, `v${metadata().pkg.version}`).version, metadata().pkg.version);
+});
+
 test('release CLI rejects malformed requests without packing', t => {
   const root = mkdtempSync(join(tmpdir(), 'mstack-release-cli-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -75,6 +97,17 @@ test('release CLI rejects malformed requests without packing', t => {
     assert.match(result.stderr, /Usage:/);
     assert.equal(existsSync(join(root, 'dist')), false);
   }
+});
+
+test('release CLI cannot silently skip validation through a symlink', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mstack-release-alias-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const alias = join(root, 'release-alias.mjs');
+  symlinkSync(resolve('scripts/release.mjs'), alias);
+  const result = spawnSync(process.execPath, [alias, 'unsupported'], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Usage:/);
+  assert.equal(existsSync(join(root, 'dist')), false);
 });
 
 test('release workflow retains explicit publication and artifact verification gates', { skip: !existsSync('.github/workflows/release.yml') && 'Workflow definitions are checkout-only' }, () => {

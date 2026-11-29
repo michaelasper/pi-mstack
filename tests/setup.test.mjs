@@ -3,7 +3,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, readdirSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cli, packed, isolated, rpc } from './helpers.mjs';
+import { packed, isolated, rpc } from './helpers.mjs';
+import { cli } from '../scripts/pi-cli.mjs';
 const artifact = packed();
 after(() => {
   if (process.env.MSTACK_IMPORT_EVIDENCE) {

@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, watch, unlinkSync, rmSync, realpathSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { packed, isolated, rpc, captures, cli } from './helpers.mjs';
+import { packed, isolated, rpc, captures } from './helpers.mjs';
+import { cli } from '../scripts/pi-cli.mjs';
 
 const lines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
 const result = client => client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'pstack_context').at(-1);

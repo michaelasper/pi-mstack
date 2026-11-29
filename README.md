@@ -10,7 +10,7 @@
 
 If you use Cursor pstack’s review and implementation workflows but work in Pi, this package brings those playbooks into your existing environment. Use a skill for one task, or enable Poteto Mode to keep the playbook active for a session branch.
 
-- Access 58 upstream skill names, including an explicit unsupported notice for the bot workflow.
+- Access 59 upstream skill names, including an explicit unsupported notice for the bot workflow.
 - Keep mode branch-local, send multiline tasks, and save your preferred default.
 - Choose exact authenticated models and ordered review panels instead of Cursor model aliases.
 - Diagnose missing capabilities and blocked model choices before relying on them.
@@ -20,11 +20,11 @@ This is not Cursor cloud agents, Benny automation, Bugbot, or a substitute for r
 
 ## Install
 
-Requires **Node.js 22.19 or later** and **Pi 1.5.0**. Install from npm through Pi’s package manager:
+Requires **Node.js 22.19 or later** and **Pi 1.7.0**. Install from npm through Pi’s package manager:
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.7.19
-pi install npm:pi-subagents@0.88.1
+pi install npm:@trevonistrevon/pi-loop@0.8.2
+pi install npm:pi-subagents@0.90.0
 pi install npm:pi-mstack
 ```
 
@@ -99,7 +99,7 @@ Open a pull request for changes. Edit `port/`, `tools/`, or `extensions/`, not t
 
 ## Licence and attribution
 
-[MIT](LICENSE). The original Cursor pstack attribution and 573 source records come from commit `2776ddd2355d6d6c8747d3964600f28daf62f049`. The manifest records literal-byte hashes and Git modes; npm packaging requires one documented storage-name exception for `.gitignore`.
+[MIT](LICENSE). The original Cursor pstack attribution and 642 source records come from commit `4d5593ed7f5d978ab643800443aad3d8c131d289`. The manifest records literal-byte hashes and Git modes; npm packaging requires one documented storage-name exception for `.gitignore`.
 
 [npm-badge]: https://img.shields.io/npm/v/pi-mstack
 [npm-url]: https://www.npmjs.com/package/pi-mstack

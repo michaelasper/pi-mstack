@@ -88,6 +88,42 @@ test('idle compaction disarms after one attempt and rearms only at the rearm thr
   await third;
 });
 
+test('old callbacks cannot complete a later idle compaction attempt', async t => {
+  for (const terminal of ['onComplete', 'onError']) {
+    for (const replay of ['onComplete', 'onError']) {
+      await t.test(`${terminal} followed by stale ${replay}`, async () => {
+        const { helper, ctx, calls, observe } = harness();
+        try {
+          const first = helper.settled(ctx, false);
+          calls[0][terminal](Error('first attempt'));
+          await first;
+          observe({ percent: 70 });
+          helper.settled(ctx, false);
+          observe({ percent: 80 });
+          const second = helper.settled(ctx, false);
+          let completed = false;
+          second.then(() => { completed = true; });
+          calls[0][replay](Error('stale callback'));
+          await Promise.resolve();
+          assert.equal(completed, false, 'only the second attempt owns its waiter');
+          assert.equal(helper.state(), 'running');
+          observe({ percent: 70 });
+          helper.settled(ctx, false);
+          observe({ percent: 80 });
+          assert.equal(helper.settled(ctx, false), undefined);
+          assert.equal(calls.length, 2, 'stale callbacks cannot admit overlapping native work');
+          calls[1].onComplete();
+          await second;
+          assert.equal(completed, true);
+          assert.equal(helper.state(), 'disarmed');
+        } finally {
+          helper.close();
+        }
+      });
+    }
+  }
+});
+
 test('idle compaction resets its local state on a model or session change', async () => {
   const { helper, ctx, calls, observe } = harness({ percent: 95 });
   const first = helper.settled(ctx, false);

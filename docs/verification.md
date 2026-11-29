@@ -19,6 +19,18 @@ The suite requires Git, tar, Python 3, a POSIX terminal, and installed developme
 
 `tests/local-agents-native.test.mjs` packs the package, installs the tarball with an explicit Pi and pi-ai version, and asserts the installed pi-subagents version. It covers packaged list and get provenance, the public preflight contract, exact provider tool declarations, a real explorer read with failed write, edit, and bash attempts, worker write, edit, and bash results, foreground and background dispatch, a file-backed workflow, valid, missing, and schema-bound acceptance reports, project, global, and skills context sentinels, explicit fork and fresh context, operator widening, narrowing, inheritance and project precedence, rejected `options.tools`, an unrelated ambient extension, and unchanged grounding agent bytes. The test does not establish filesystem isolation, MCP enforcement, or model prose compliance.
 
+## Deterministic maintenance guardrails
+
+`npm run guardrails` checks native source import boundaries, current installation versions, lockfile consistency, and test-file references in the evidence table below. It needs the pinned development dependencies and makes no network requests after installation. Findings name a path, rule, and corrective action. Negative fixtures run the real checker and CLI rather than checking a second implementation.
+
+Runtime code under `extensions/` can import local code only from that directory. `tools/` stays within `tools/`. `scripts/` can import `scripts/` and `tools/`. Declared npm dependencies and Node builtins are separate from local imports. The syntax-tree check covers TypeScript, JavaScript, JSX, type imports, re-exports, and literal dynamic imports. Computed loading, symbolic source paths, and unresolved aliases require an explicit code change rather than a bypass. Tests and immutable upstream resources are outside this native source policy.
+
+The version check covers current installation and compatibility guidance, including generated help and active patch replacement text. Historical changelogs, research, plans, and design records keep their recorded versions. The feature-map check establishes that referenced test files exist, not that coverage is complete or that tests ran.
+
+`npm run check`, `prepack`, `release:check`, and `release:pack` run the guardrails. Source packing checks them even when npm lifecycle scripts are disabled. Standalone `node tools/upstream.mjs check` and `release:verify` do not require development dependencies. Archive verification also runs in a test without `node_modules`.
+
+These are maintenance checks, not filesystem isolation or protection against deliberately indirect execution. Bounded compaction traces are model-based tests, not formal proofs of every host interleaving. See [why these guardrails exist](explanation/guardrails.md).
+
 ## CLI and SDK attribution
 
 `node scripts/attribution.mjs --output attribution.json` records separate CLI and SDK identity observations. Without `--output`, the script prints JSON to stdout and writes no manifest file. Run it from the repository root.
@@ -37,7 +49,10 @@ These are identity observations before tests, not execution attestation, proof t
 
 | Contract | Executable evidence |
 | --- | --- |
-| Pinned source | `tests/importer.test.mjs` checks 573 records, 58 top-level skills, six executable source files, hashes, and modes. |
+| Pinned source | `tests/importer.test.mjs` checks 642 records, 59 top-level skills, five executable source files, hashes, and modes. |
+| Repository guardrails | `tests/guardrails.test.mjs` injects forbidden imports, malformed source, stale guidance, lock drift, and missing verification targets into isolated fixtures. |
+| Retained role identities | `tests/update.test.mjs` rejects malformed declarations, unknown or overlapping roles, and undeclared native metadata while preserving all 17 runtime identities. |
+| Idle callback ownership | `tests/idle-compaction-model.test.mjs` compares generated action traces with an independent ledger. Old callbacks cannot complete new attempts. |
 | Update review | `tests/update.test.mjs` stages Git additions, removals, content changes, and mode changes. Template-only edits invalidate the review digest. |
 | Maintenance diagnostics | CLI tests reject malformed commands before filesystem changes. Acceptance tests report added, removed, and changed input paths and reject legacy or tampered inventories. |
 | Recovery | Importer tests cover caught owner-write faults, replacement-lock preservation, retained proposals, lost-proposal recovery, live-lock exclusion, dead and foreign lock repair, two source-publication interruptions, generated backup recovery, metadata drift, and refusal to remove unowned files. |
@@ -72,16 +87,15 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/plan-native.test.mjs tests/idle-c
 
 `tests/grounding.test.mjs` exercises the exact gate source embedded in the workflow. It rejects missing native evidence, reused results, failed checks, mismatched saved references, unsupported policies, and invalid domain reports. It also checks UTF-8 limits and requested versus actual attribution.
 
-`tests/grounding-native.test.mjs` packs the current package and installs it independently with the requested actual Pi version and pi-subagents 0.88.1. Each case records RPC events, provider captures, native status, saved reports, and unchanged settings hashes. The suite covers a held two-explorer barrier, evidence-only, refusal, blocked and schema-invalid reports, missing and malformed acceptance reports, owner policies, explicit launch rejection, abort, and concurrent invocations. Owner verified policy retains its harmless native verification command but blocks unsupported synthesis. Synthetic citations do not claim source inspection.
+`tests/grounding-native.test.mjs` packs the current package and installs it independently with the requested actual Pi version and pi-subagents 0.90.0. Each case records RPC events, provider captures, native status, saved reports, and unchanged settings hashes. The suite covers a held two-explorer barrier, evidence-only, refusal, blocked and schema-invalid reports, missing and malformed acceptance reports, owner policies, explicit launch rejection, abort, and concurrent invocations. Owner verified policy retains its harmless native verification command but blocks unsupported synthesis. Synthetic citations do not claim source inspection.
 
-Run both versions with fresh evidence destinations.
+Run the supported version with a fresh evidence destination.
 
 ```sh
-MSTACK_GROUNDING_PI_VERSION=1.5.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.5.0 node --test tests/grounding-native.test.mjs
-MSTACK_GROUNDING_PI_VERSION=1.5.2 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.5.2 node --test tests/grounding-native.test.mjs
+MSTACK_GROUNDING_PI_VERSION=1.7.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.7.0 node --test tests/grounding-native.test.mjs
 ```
 
-These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.5.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
+These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.7.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
 
 ## Statechart execution and live verification
 
@@ -108,11 +122,21 @@ MSTACK_LIVE_TLC=1 node --test --test-name-pattern='live TLC' tests/statechart.te
 
 The corpus tests compare real TLC results with retained reports and charts. The installed-package check requires the broken MediaPlayer model to exit 1 and the fixed model to exit 0. This establishes model-checking and packaging behavior, not equivalence between an arbitrary model and product code. Renderer validation remains separate.
 
+### Lean analysis and recorded-output checks
+
+The statechart CI matrix also runs the upstream Lean analysis and CLI replay suites with the pinned `fast-check` development dependency. Reproduce them with:
+
+```sh
+node --test generated/skills/statechart/scripts/test/lean-attribute.test.ts generated/skills/statechart/scripts/test/lean-deps.test.ts generated/skills/statechart/scripts/test/lean-steps.test.ts generated/skills/statechart/scripts/test/lean-view.test.ts generated/skills/statechart/scripts/test/lean-cli.test.ts
+```
+
+`tests/statechart.test.mjs` additionally drives the actual packed launcher beneath `node_modules` with clean and incomplete recorded Lean proofs. It checks exit codes, facts, reports, and diagrams against the corpus. These checks do not run a Lean toolchain or render diagrams. Live Lean proof extraction and renderer integration remain unverified.
+
 ## Mode input routing
 
 `tests/mode-input.test.mjs` verifies short and multiline requests (including a space before the newline), removal of the `potete-mode` alias, completion-resource discovery, saved defaults across new sessions and process restart, explicit-off precedence across resume and fork, invalid-config refusal, image attachment preservation, foreign prompt collisions, and completed output in print, JSON, RPC, and a real TUI under a PTY. Role settings survive default changes. Native input transformation keeps the original run's lifetime rather than creating an unawaited forwarded run.
 
-The following older forwarding probe remains as a regression demonstrating why mode routes now use the input hook instead of an extension command. The prototype uses actual Pi 1.5.0 entry points. Its command calls `sendUserMessage` with a native skill invocation and uses follow-up delivery when busy.
+The following older forwarding probe remains as a regression demonstrating why mode routes now use the input hook instead of an extension command. The prototype uses the pinned Pi entry points. Its command calls `sendUserMessage` with a native skill invocation and uses follow-up delivery when busy.
 
 | Entry point | Forwarding command | Native `/skill:poteto-mode <task>` |
 | --- | --- | --- |
@@ -168,7 +192,7 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/goa
 
 `tests/context.test.mjs` separately checks an uncooperative provider deadline and branch invalidation. `tests/environment.test.mjs` checks scoped merging, size bounds and file containment. These tests do not establish protection against hostile local processes with the same filesystem permissions.
 
-The dependency tree pins Pi 1.5.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
+The dependency tree pins Pi 1.7.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
 
 ```sh
 MSTACK_PI_CLI=/absolute/path/to/pi-coding-agent/dist/bundle/cli.js MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/mode-input.test.mjs

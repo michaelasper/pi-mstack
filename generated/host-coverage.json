@@ -13,23 +13,8 @@
     ]
   },
   {
-    "path": "skills/architect/references/design-red-flags.md",
-    "terms": []
-  },
-  {
-    "path": "skills/architect/references/rationale-template.md",
-    "terms": []
-  },
-  {
-    "path": "skills/architect/references/runner-prompt.md",
-    "terms": [
-      "Run another pstack skill"
-    ]
-  },
-  {
     "path": "skills/architect/SKILL.md",
     "terms": [
-      "todolist",
       "Run another pstack skill"
     ]
   },
@@ -96,16 +81,13 @@
     ]
   },
   {
-    "path": "skills/how/references/explainer-prompt.md",
-    "terms": []
-  },
-  {
-    "path": "skills/how/references/explorer-prompt.md",
-    "terms": []
-  },
-  {
     "path": "skills/how/SKILL.md",
-    "terms": []
+    "terms": [
+      "Task",
+      "generalPurpose",
+      "readonly",
+      "subagent_type"
+    ]
   },
   {
     "path": "skills/in-your-own-words/SKILL.md",
@@ -213,9 +195,7 @@
   {
     "path": "skills/poteto-mode/playbooks/babysit.md",
     "terms": [
-      "Cursor-only features",
-      "Run another pstack skill",
-      "loops"
+      "Cursor-only features"
     ]
   },
   {
@@ -251,29 +231,12 @@
   },
   {
     "path": "skills/poteto-mode/playbooks/multi-phase-plan.md",
-    "terms": [
-      "poteto-agent",
-      "Cursor-only features",
-      "Run another pstack skill",
-      "loops",
-      "gates",
-      "subagent_type"
-    ]
+    "terms": []
   },
   {
     "path": "skills/poteto-mode/playbooks/opening-a-pr.md",
     "terms": [
-      "Task",
-      "Cursor-only features",
       "Run another pstack skill",
-      "gates"
-    ]
-  },
-  {
-    "path": "skills/poteto-mode/playbooks/orchestrate.md",
-    "terms": [
-      "Task",
-      "environment",
       "gates"
     ]
   },
@@ -347,17 +310,19 @@
   {
     "path": "skills/poteto-mode/SKILL.md",
     "terms": [
-      "AskQuestion",
+      "Task",
       "todolist",
       "poteto-agent",
       "resume",
-      "Cursor-only features",
       "Run another pstack skill",
-      "loops",
       "MCP",
       "gates",
       "subagent_type"
     ]
+  },
+  {
+    "path": "skills/poteto-mode/worker.md",
+    "terms": []
   },
   {
     "path": "skills/principle-attack-the-premise/SKILL.md",
@@ -429,9 +394,7 @@
   },
   {
     "path": "skills/principle-prove-it-works/SKILL.md",
-    "terms": [
-      "Run another pstack skill"
-    ]
+    "terms": []
   },
   {
     "path": "skills/principle-redesign-from-first-principles/SKILL.md",
@@ -456,60 +419,26 @@
   {
     "path": "skills/principle-type-system-discipline/SKILL.md",
     "terms": [
-      "environment"
+      "environment",
+      "Run another pstack skill"
     ]
   },
   {
     "path": "skills/recall/SKILL.md",
     "terms": [
+      "readonly",
       "resume",
       "Run another pstack skill",
       "MCP"
     ]
   },
   {
-    "path": "skills/reflect/references/divergent-reviewer.md",
-    "terms": [
-      "Task",
-      "environment",
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/reflect/references/judgment-reviewer.md",
-    "terms": [
-      "Task",
-      "environment",
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/reflect/references/synthesizer.md",
-    "terms": [
-      "environment",
-      "gpt-",
-      "Cursor-only features",
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/reflect/references/tooling-reviewer.md",
-    "terms": [
-      "Task",
-      "environment",
-      "MCP"
-    ]
-  },
-  {
     "path": "skills/reflect/SKILL.md",
-    "terms": [
-      "Task",
-      "generalPurpose",
-      "readonly",
-      "environment",
-      "MCP",
-      "subagent_type"
-    ]
+    "terms": []
+  },
+  {
+    "path": "skills/reframe/SKILL.md",
+    "terms": []
   },
   {
     "path": "skills/setup-pstack/SKILL.md",
@@ -576,78 +505,7 @@
     "terms": []
   },
   {
-    "path": "skills/why/references/epistemics.md",
-    "terms": []
-  },
-  {
-    "path": "skills/why/references/investigator-prompt.md",
-    "terms": []
-  },
-  {
-    "path": "skills/why/references/source-playbook.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/code-archaeology.md",
-    "terms": []
-  },
-  {
-    "path": "skills/why/references/sources/databricks.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/datadog.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/incident-postmortem.md",
-    "terms": []
-  },
-  {
-    "path": "skills/why/references/sources/linear.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/notion.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/sentry.md",
-    "terms": [
-      "environment",
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/sources/slack.md",
-    "terms": [
-      "MCP"
-    ]
-  },
-  {
-    "path": "skills/why/references/synthesizer-prompt.md",
-    "terms": [
-      "environment",
-      "MCP"
-    ]
-  },
-  {
     "path": "skills/why/SKILL.md",
-    "terms": [
-      "generalPurpose",
-      "readonly",
-      "environment",
-      "MCP"
-    ]
+    "terms": []
   }
 ]

@@ -4,6 +4,30 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+
+- Deterministic maintenance guardrails for module boundaries, active dependency guidance, and verification-map paths, with negative fixtures that prove violations fail.
+- An explicit upstream/native role partition that preserves all 17 saved role identities and rejects malformed or unaccounted upstream declarations.
+- Bounded model-based tests for idle-compaction admission, callback ownership, and terminal closure.
+
+### Fixed
+
+- Bind idle-compaction completion callbacks to their own attempt so a stale callback cannot complete a later attempt.
+- Run release CLI validation through symlinked entry points instead of silently returning success.
+
+### Changed
+
+- Update the Pi SDK and minimum host to 1.7.0, pi-subagents to 0.90.0, pi-loop to 0.8.2, and typebox to 1.4.7. Declare the host-provided pi-agent-core peer.
+- Add the upstream-pinned fast-check 4.5.3 development dependency for the new offline Lean analysis tests.
+- Update the pinned pstack source to 0.15.49, including `/reframe`, revised playbooks, and upstream Lean statechart resources. Pi-specific authority and verification gates remain in place.
+
+### Migration
+
+- Upgrade Pi to 1.7.0 or later. Reinstall the separately configured pi-subagents and pi-loop packages at the versions above. Exact package pins do not advance through `pi update --extensions`.
+- Live Lean proof extraction and rendering require separate tooling and verification. Bundled source and recorded-output tests do not establish a tested local Lean installation.
+
 ## [0.4.0] - 2026-11-14
 
 ### Added

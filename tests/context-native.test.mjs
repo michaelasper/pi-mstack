@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, realpathSyn
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { cli, packed, isolated, captures, rpc } from './helpers.mjs';
+import { packed, isolated, captures, rpc } from './helpers.mjs';
+import { cli } from '../scripts/pi-cli.mjs';
 
 const sub = resolve('node_modules/pi-subagents');
 const config = (sources, glossary = []) => ({ version: 'pi-mstack/environment/1', sources, glossary });
