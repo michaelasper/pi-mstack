@@ -37,7 +37,29 @@ test('statechart offline CLI and recorded-output regressions', { timeout: 390000
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /tests 127\b/);
+  assert.match(result.stdout, /tests 160\b/);
+});
+
+test('packed statechart replays clean and incomplete Lean proofs beneath node_modules', { timeout: 30000 }, t => {
+  const artifact = packed();
+  t.after(() => rmSync(artifact.dir, { recursive: true, force: true }));
+  const installed = join(artifact.dir, 'lean installation/node_modules/pi-mstack');
+  cpSync(artifact.packageRoot, installed, { recursive: true });
+  const scripts = join(installed, scriptsPath);
+  for (const [name, status] of [['Clean', 0], ['WithSorry', 1]]) {
+    const corpus = join(scripts, 'test/lean-corpus', name);
+    const out = join(artifact.dir, name);
+    const result = spawnSync(join(scripts, 'statechart'), [join(corpus, `${name}.lean`), 'main', '--out', out], {
+      encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, STATECHART_LEAN_REPLAY: corpus },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, status, result.stdout + result.stderr);
+    assert.equal(result.stderr, '');
+    for (const file of ['facts.json', 'report.md', 'lemmas.mmd', 'proof.mmd']) {
+      assert.equal(readFileSync(join(out, file), 'utf8'), readFileSync(join(corpus, file), 'utf8'));
+    }
+  }
 });
 
 test('packed statechart runs beneath node_modules, directly and through symlinks', { timeout: 30000 }, t => {

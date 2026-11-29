@@ -69,7 +69,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: cursor/plugins
-          ref: 2776ddd2355d6d6c8747d3964600f28daf62f049
+          ref: 4d5593ed7f5d978ab643800443aad3d8c131d289
           path: .cache/cursor-plugins
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

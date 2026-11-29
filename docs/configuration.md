@@ -6,6 +6,8 @@ The extension owns `pstack/models.json` inside Pi's agent directory. `PI_CODING_
 
 The version is the literal string `pi-mstack/1`. Optional `potetoModeDefault` is a boolean, defaulting to `false` when omitted. `roles` maps labels from [the role registry](../port/roles.json) to scalar selectors or ordered nonempty panels. Unknown labels, invalid versions, and wrong scalar or panel shapes reject the file.
 
+The registry retains 17 native identities. Upstream pstack 0.15.49 declares nine of them. The other eight remain valid so saved settings keep loading. `how explorer` and `how explainer` still drive `pstack.ground`. Retention does not mean an upstream skill still uses a retired role.
+
 This is an illustrative configuration, not a claim that these provider models are available.
 
 ```json
@@ -41,7 +43,7 @@ An incompatible preexisting file, including an empty or whitespace-only file, is
 
 ## Legacy role import
 
-`/setup-pstack import <path>` imports a legacy role-line layout, not arbitrary Markdown or unmodified Cursor model slugs. Only exact `provider/model[:thinking]`, `auto`, and `inherit-parent` values are accepted. Historical slugs and space-separated thinking require manual rewriting. Unknown or retired role labels reject the file. Budget comments are ignored, not converted to thinking levels.
+`/setup-pstack import <path>` imports a legacy role-line layout, not arbitrary Markdown or unmodified Cursor model slugs. Only exact `provider/model[:thinking]`, `auto`, and `inherit-parent` values are accepted. Historical slugs and space-separated thinking require manual rewriting. Labels absent from the native role registry reject the file. Retained upstream-retired labels remain valid. Budget comments are ignored, not converted to thinking levels.
 
 The path remainder is one literal path, including spaces. Matching single or double outer quotes are optional. Empty paths, embedded delimiter quotes, unmatched quotes, trailing text after quoted paths, NUL, and newlines are rejected. Unquoted paths cannot contain quotes. Relative paths resolve against the session working directory. Only `~` and `~/` expand, including inside quotes. There is no shell evaluation, environment interpolation, globbing, or `~otheruser` expansion.
 

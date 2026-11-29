@@ -41,7 +41,7 @@ test('default CLI and SDK observations agree with pinned resolution and helpers'
   assert.equal(value.sdk.packageVersion, pinned);
   assert.equal(value.repository.commit, execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
   assert.equal(typeof value.repository.dirty, 'boolean');
-  const helper = execFileSync(process.execPath, ['--input-type=module', '-e', "import { cli } from './tests/helpers.mjs'; console.log(cli)"], { env, encoding: 'utf8' }).trim();
+  const helper = execFileSync(process.execPath, ['--input-type=module', '-e', "import { cli } from './scripts/pi-cli.mjs'; console.log(cli)"], { env, encoding: 'utf8' }).trim();
   assert.equal(value.cli.path, helper);
   assert.notEqual(value.cli.path, value.sdk.entry);
 });
@@ -69,7 +69,7 @@ test('override keeps package and output separate and excludes ambient poisoning'
   assert.deepEqual(value.ambient, { MSTACK_PI_CLI: true, PI_PACKAGE_DIR: true });
   assert.ok(!result.stdout.includes('secret-not-for-manifest'));
   assert.ok(!result.stdout.includes('/bogus/package'));
-  const helper = execFileSync(process.execPath, ['--input-type=module', '-e', "import { cli } from './tests/helpers.mjs'; console.log(cli)"], { env: { ...env, ...extra }, encoding: 'utf8' }).trim();
+  const helper = execFileSync(process.execPath, ['--input-type=module', '-e', "import { cli } from './scripts/pi-cli.mjs'; console.log(cli)"], { env: { ...env, ...extra }, encoding: 'utf8' }).trim();
   assert.equal(value.cli.path, helper);
 });
 
@@ -165,9 +165,8 @@ test('version probe bounds stdout, stderr, and a SIGTERM-resistant process', t =
 test('missing SDK stays unavailable without importing or substituting CLI metadata', t => {
   const dir = temporary(t);
   mkdirSync(join(dir, 'scripts'));
-  mkdirSync(join(dir, 'tests'));
   copyFileSync(script, join(dir, 'scripts/attribution.mjs'));
-  copyFileSync(resolve('tests/helpers.mjs'), join(dir, 'tests/helpers.mjs'));
+  copyFileSync(resolve('scripts/pi-cli.mjs'), join(dir, 'scripts/pi-cli.mjs'));
   const cli = fixture(join(dir, 'fake'), "console.log('9.8.7')");
   const value = manifest(run([], { MSTACK_PI_CLI: cli }, dir, join(dir, 'scripts/attribution.mjs')));
   assert.deepEqual(value.sdk, { entry: { unavailable: 'not-found' }, packageVersion: { unavailable: 'not-found' } });

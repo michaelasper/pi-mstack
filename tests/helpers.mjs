@@ -3,8 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
+import { cli } from '../scripts/pi-cli.mjs';
 
-export const cli = resolve(process.env.MSTACK_PI_CLI ?? 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 export function packed() {
   const dir = mkdtempSync(join(tmpdir(), 'mstack-packed-'));
   const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', dir], { encoding: 'utf8' }));

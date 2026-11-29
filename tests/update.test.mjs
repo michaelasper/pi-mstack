@@ -269,3 +269,101 @@ test('lost proposals leave the pending journal blocked until fresh reviewed acce
   for (const stage of stages) assert.ok(readdirSync(root).includes(stage));
   generate(root); generate(root, { check: true });
 });
+
+const upstreamRoles = ['feature, refactoring', 'bug-fix', 'perf-issue', 'hillclimb', 'judgment and prose', 'arena runners', 'arena cross-judge pool', 'swarm workers', 'interrogate reviewers'];
+const bundledNativeRoles = readJSON(new URL('../port/native-roles.json', import.meta.url));
+
+function roleFixture(t, { declared = upstreamRoles, native = bundledNativeRoles, extraProse = [], dropProse = [] } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'mstack-roles-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const name of ['tools', 'port']) cpSync(name, join(root, name), { recursive: true });
+  writeFileSync(join(root, 'port/patches.json'), '{}\n');
+  writeFileSync(join(root, 'port/native-roles.json'), json(native));
+  const source = join(root, 'source');
+  mkdirSync(join(source, 'skills/setup-pstack'), { recursive: true });
+  writeFileSync(join(source, 'skills/setup-pstack/SKILL.md'), '```\n---\ndescription: source fixture\nalwaysApply: true\n---\n# pstack model configuration.\n' + declared.map(name => `${name}: claude-opus-5-5-xhigh-fast`).join('\n') + '\n```\n');
+  const covered = [...declared, ...native.map(entry => entry.name)].filter(name => !dropProse.includes(name));
+  const prose = [...covered.map(name => `${name} resolves through native role data.`), ...extraProse].join('\n');
+  mkdirSync(join(source, 'skills/how'), { recursive: true });
+  writeFileSync(join(source, 'skills/how/SKILL.md'), prose);
+  const manifest = {
+    schema: 1, repository: 'https://example.invalid/source', fullCommit: '0'.repeat(40), subtree: 'pstack', pluginVersion: 'fixture',
+    records: [{ sourcePath: 'skills/how/SKILL.md', sha256: sha(Buffer.from(prose)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'skills/how/SKILL.md', adapterId: 'pi-prose' } }],
+  };
+  return { root, source, manifest };
+}
+
+test('role registry keeps upstream declarations and native identities separate', t => {
+  const { root, source, manifest } = roleFixture(t);
+  const output = render(root, source, manifest);
+  const adapter = output.get('docs/harness/pi.md').bytes.toString();
+  for (const name of [...upstreamRoles, ...bundledNativeRoles.map(entry => entry.name)]) assert.ok(adapter.includes(`- ${name} is`), name);
+  assert.equal(upstreamRoles.length + bundledNativeRoles.length, 17);
+});
+
+test('malformed, duplicate, and unknown native role entries fail closed', t => {
+  const cases = [
+    [[{ name: 'hardest tasks', kind: 'cursor-alias', reason: 'x' }], /Invalid native role registry entry/],
+    [[{ name: 'hardest tasks', kind: 'retired-upstream', reason: ' ' }], /Invalid native role registry entry/],
+    [[{ kind: 'retired-upstream', reason: 'x' }], /Invalid native role registry entry/],
+    [[{ name: 'hardest tasks', kind: 'retired-upstream', reason: 'x' }, { name: 'hardest tasks', kind: 'retired-upstream', reason: 'y' }], /Duplicate native role: hardest tasks/],
+    [[{ name: 'ghost seat', kind: 'retired-upstream', reason: 'x' }], /Native role not in the role registry: ghost seat/],
+    [[{ name: 'swarm workers', kind: 'retired-upstream', reason: 'x' }], /Native role declared upstream again: swarm workers/],
+  ];
+  for (const [native, pattern] of cases) {
+    const { root, source, manifest } = roleFixture(t, { native });
+    assert.throws(() => render(root, source, manifest), pattern);
+  }
+});
+
+test('native roles missing from the role registry and unregistered upstream roles fail closed', t => {
+  const missing = roleFixture(t);
+  writeFileSync(join(missing.root, 'port/roles.json'), json(readJSON(join(missing.root, 'port/roles.json')).filter(role => role.name !== 'architect runners')));
+  assert.throws(() => render(missing.root, missing.source, missing.manifest), /Native role not in the role registry: architect runners/);
+  const added = roleFixture(t, { declared: [...upstreamRoles, 'oracle seat'] });
+  assert.throws(() => render(added.root, added.source, added.manifest), /Missing or stale role registry/);
+  const dropped = roleFixture(t, { declared: upstreamRoles.filter(name => name !== 'swarm workers') });
+  assert.throws(() => render(dropped.root, dropped.source, dropped.manifest), /Missing or stale role registry/);
+});
+
+test('upstream declarations cannot hide behind model prefixes, malformed syntax, or duplicate blocks', t => {
+  const valid = roleFixture(t);
+  const file = join(valid.source, 'skills/setup-pstack/SKILL.md');
+  const original = readFileSync(file, 'utf8');
+  writeFileSync(file, original.replaceAll('claude-opus-5-5-xhigh-fast', 'gemini-4-neon-xhigh'));
+  assert.ok(render(valid.root, valid.source, valid.manifest).get('docs/harness/pi.md'));
+  const cases = [
+    [original.replace('\n```', '\noracle seat: gemini-4-neon-xhigh\n```'), /Missing or stale role registry/],
+    [original.replace('\n```', '\nswarm workers: vendor-new-model\n```'), /Duplicate upstream role declaration/],
+    [original.replace('swarm workers: claude-opus-5-5-xhigh-fast', 'swarm workers:'), /Malformed upstream role declaration/],
+    [original.replace('swarm workers: claude-opus-5-5-xhigh-fast', 'swarm workers: one, two'), /scalar role/],
+    [original + original, /ambiguous upstream role configuration block/],
+    [original.replace('# pstack model configuration.', '# renamed source marker'), /Missing or ambiguous/],
+  ];
+  for (const [text, pattern] of cases) {
+    writeFileSync(file, text);
+    assert.throws(() => render(valid.root, valid.source, valid.manifest), pattern);
+  }
+});
+
+test('role partition rejects malformed runtime rows and undocumented native metadata', t => {
+  for (const mutate of [roles => [...roles, roles[0]], roles => [{ ...roles[0], panel: 'yes' }, ...roles.slice(1)], roles => [{ ...roles[0], source: 'upstream' }, ...roles.slice(1)]]) {
+    const fixture = roleFixture(t);
+    const path = join(fixture.root, 'port/roles.json');
+    writeFileSync(path, json(mutate(readJSON(path))));
+    assert.throws(() => render(fixture.root, fixture.source, fixture.manifest), /(?:Invalid|Duplicate) role registry/);
+  }
+  const fixture = roleFixture(t, { native: [{ ...bundledNativeRoles[0], ignored: true }, ...bundledNativeRoles.slice(1)] });
+  assert.throws(() => render(fixture.root, fixture.source, fixture.manifest), /Invalid native role registry entry/);
+});
+
+test('prose must name declared roles and only registered role names', t => {
+  const uncovered = roleFixture(t, { dropProse: ['swarm workers'] });
+  assert.throws(() => render(uncovered.root, uncovered.source, uncovered.manifest), /Unreferenced role swarm workers/);
+  const ghost = roleFixture(t, { extraProse: ['Match `ghost seat` line wording.'] });
+  assert.throws(() => render(ghost.root, ghost.source, ghost.manifest), /Unregistered role reference: ghost seat/);
+  for (const prose of ['A native identity may appear as `hardest tasks` line.', 'A settings fragment is the `# defaults: 3` line.']) {
+    const { root, source, manifest } = roleFixture(t, { extraProse: [prose] });
+    assert.ok(render(root, source, manifest).get('skills/how/SKILL.md'));
+  }
+});

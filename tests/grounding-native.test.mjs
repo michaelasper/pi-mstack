@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { packed } from './helpers.mjs';
 
-const version = process.env.MSTACK_GROUNDING_PI_VERSION ?? '1.5.0';
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const version = process.env.MSTACK_GROUNDING_PI_VERSION ?? manifest.devDependencies['@earendil-works/pi-coding-agent'];
 const base = process.env.MSTACK_GROUNDING_EVIDENCE ?? mkdtempSync(join(tmpdir(), 'mstack-grounding-'));
 mkdirSync(base, { recursive: true });
 const pack = packed(), install = join(base, 'install');
@@ -17,7 +18,7 @@ const root = join(install, 'node_modules'), pkg = join(root, 'pi-mstack');
 const installedVersions = Object.fromEntries(['@earendil-works/pi-coding-agent', '@earendil-works/pi-ai', 'pi-subagents'].map(name => [name, JSON.parse(readFileSync(join(root, name, 'package.json'))).version]));
 assert.equal(installedVersions['@earendil-works/pi-coding-agent'], version);
 assert.equal(installedVersions['@earendil-works/pi-ai'], version);
-assert.equal(installedVersions['pi-subagents'], '0.88.1');
+assert.equal(installedVersions['pi-subagents'], manifest.dependencies['pi-subagents']);
 writeFileSync(join(base, 'install.json'), JSON.stringify({ installedVersions, pack, root }, null, 2));
 process.env.MSTACK_PI_CLI = join(root, '@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 const { isolated, rpc, captures } = await import(join(pkg, 'tests/helpers.mjs'));

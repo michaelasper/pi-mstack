@@ -18,7 +18,7 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Use `arena runners`. Read the native pi-mstack role-data section. Pass its exact effective selector as `model`, including thinking. Missing configuration inherits the active parent explicitly. Unavailable or rejected explicit selections block this step. Never translate a slug, omit a rejected selector, or substitute a family default.
+3. Use `arena runners`. Read the native pi-mstack role-data section. Pass each configured entry's exact effective selector as `model`, including thinking, and preserve the configured order. A role with no configured entry inherits the active parent explicitly. Unavailable or rejected explicit selections block this step. Never translate a slug, omit a rejected selector, or substitute a family default. Spawn more runners when the arena covers multiple design directions. Use the same model N times when the work is generation-bound rather than judgment-sensitive.
 4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
 
 ## Phase B: Fan out
@@ -29,7 +29,7 @@ If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates finish, read `arena cross-judge pool` from native pi-mstack role data. Choose one available entry from a demonstrably different family, in configured order. Inheritance is not a different-family choice. If no eligible judge exists, report the missing judge and block any dependent mandatory gate. Do not substitute a selector. The judge sees the rubric and candidate paths and recommends a base with scores. Run it alongside your reading in Phase D.
+After all Phase B candidates finish, read `arena cross-judge pool` from native pi-mstack role data. Choose one available entry from a demonstrably different family, in configured order. Inheritance is not a different-family choice. If no eligible judge exists, report the missing judge and block any dependent mandatory gate. Do not substitute a selector. The judge sees the rubric and each candidate by path label, scores each criterion, and recommends a base with rationale. It runs in parallel with your reading in Phase D.
 
 ## Phase D: Pick a base
 

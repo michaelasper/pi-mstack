@@ -85,7 +85,7 @@ Export to a destination that does not exist:
 npm run upstream:export -- --destination /absolute/path/to/new-source-tree
 ```
 
-Export validates the snapshot and reconstructs original paths, hashes, and executable modes. The packed-package test repeats that check for all 573 records.
+Export validates the snapshot and reconstructs original paths, hashes, and executable modes. The packed-package test repeats that check for all 642 records.
 
 ## Check the packed package
 

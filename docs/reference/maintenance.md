@@ -24,6 +24,12 @@ The digest remains SHA-256 of the serialized `{ manifest, inputs }` object using
 
 Generation compares current input paths and hashes with this validated inventory and reports added, removed, and changed paths. Schema 1 lacks the inventory and requires a fresh proposal, review, and acceptance. There is no automatic schema upgrade or approval transfer.
 
+## Role ownership
+
+`port/roles.json` owns the native runtime identities and scalar or panel shapes. `port/native-roles.json` records why an identity remains after upstream stops declaring it. The two files are adaptation inputs bound by the review digest.
+
+Upstream declarations and retained native identities must be disjoint and together equal the runtime registry. Unknown, duplicate, missing, or overlapping identities block generation. An upstream role addition, removal, or reintroduction requires an explicit reviewed decision. Generation never drops saved model choices or substitutes selectors.
+
 ## Retained state
 
 `.cache/proposal-*` directories retain source snapshots and their manifest and review digest. Acceptance leaves other proposals in place. They are review and recovery evidence, not disposable caches during an update.

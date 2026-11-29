@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { packed, isolated, captures, rpc, cli } from './helpers.mjs';
+import { packed, isolated, captures, rpc } from './helpers.mjs';
+import { cli } from '../scripts/pi-cli.mjs';
 
 const artifact = packed();
 after(() => { if (process.env.MSTACK_KEEP_TEST_ARTIFACTS) process.stdout.write(`Mode and PTY evidence ${artifact.dir}\n`); else rmSync(artifact.dir, { recursive: true, force: true }); });

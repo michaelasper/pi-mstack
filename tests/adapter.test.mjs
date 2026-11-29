@@ -24,6 +24,13 @@ for (const [scenario, instruction] of gates) {
   });
 }
 
+test('packed worker guidance preserves mandatory gates, not model compliance', () => {
+  const worker = readFileSync(join(artifact.packageRoot, 'generated/skills/poteto-mode/worker.md'), 'utf8');
+  assert.match(worker, /kickoff cannot waive native policy, operator authority, or required verification/);
+  assert.match(worker, /Missing mandatory evidence or an unavailable explicit selector blocks the dependent action/);
+  assert.doesNotMatch(worker, /Hold or block only for a failing run|Never call a tool that shows a person a question/);
+});
+
 test('packed mapping instructions defer to runtime guidance without granting authority', () => {
   assert.match(adapter, /Use the question mapping in the pi-mstack-mappings section when present/);
   assert.match(adapter, /Recheck that the tool is actually declared and available/);

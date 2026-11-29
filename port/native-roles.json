@@ -1,0 +1,42 @@
+[
+  {
+    "name": "how explorer",
+    "kind": "native-extension",
+    "reason": "pstack.ground resolves this role for explorer agents. Upstream 0.15.49 removed the line."
+  },
+  {
+    "name": "how explainer",
+    "kind": "native-extension",
+    "reason": "pstack.ground resolves this role for explainer agents. Upstream 0.15.49 removed the line."
+  },
+  {
+    "name": "hardest tasks",
+    "kind": "retired-upstream",
+    "reason": "Upstream 0.15.49 dropped the line. A saved models.json may still name it, and an unknown role name blocks configuration loading."
+  },
+  {
+    "name": "why investigators",
+    "kind": "retired-upstream",
+    "reason": "Upstream condensed why to a single cited read with no subagents. A saved models.json may still name it."
+  },
+  {
+    "name": "why synthesizer",
+    "kind": "retired-upstream",
+    "reason": "Upstream condensed why to a single cited read with no subagents. A saved models.json may still name it."
+  },
+  {
+    "name": "reflect tooling",
+    "kind": "retired-upstream",
+    "reason": "Upstream condensed reflect and deleted its reviewer references. A saved models.json may still name it."
+  },
+  {
+    "name": "reflect judgment, divergent, synthesizer",
+    "kind": "retired-upstream",
+    "reason": "Upstream condensed reflect and deleted its reviewer references. A saved models.json may still name it."
+  },
+  {
+    "name": "architect runners",
+    "kind": "retired-upstream",
+    "reason": "Upstream condensed architect and removed the runner line. A saved models.json may still name it."
+  }
+]

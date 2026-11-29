@@ -33,6 +33,14 @@ jobs:
       - run: npm run check
       - run: npm run typecheck
       - run: npm test
+      - name: Check Lean analysis and recorded-output CLI without a Lean toolchain
+        run: >-
+          node --test
+          generated/skills/statechart/scripts/test/lean-attribute.test.ts
+          generated/skills/statechart/scripts/test/lean-deps.test.ts
+          generated/skills/statechart/scripts/test/lean-steps.test.ts
+          generated/skills/statechart/scripts/test/lean-view.test.ts
+          generated/skills/statechart/scripts/test/lean-cli.test.ts
 
   live-tlc:
     name: Live TLC 1.7.4 / Temurin 17.0.15+6

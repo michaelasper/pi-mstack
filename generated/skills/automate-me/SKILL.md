@@ -32,7 +32,7 @@ Update mode changes the rest of the flow:
 
 Use the Pi adapter's session acquisition procedure before reading history. Scope reads to the current Pi session or exact authorized retained session paths supplied by the operator or a retained native run record. Cross-chat mining without an authorized corpus is blocked. Never search a sessions tree or use Cursor transcripts as a fallback.
 
-Survey only the authorized session paths within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Pick each subagent's reasoning level and fast or standard speed for the job, per the Subagents section of the **poteto-mode** skill. Each slice mining subagent reads transcripts from the exact authorized paths the parent provides, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
+Survey only the authorized session paths within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Pick each subagent's reasoning level for the job, per the Subagents section of the **poteto-mode** skill. Each slice mining subagent reads transcripts from the exact authorized paths the parent provides, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
 
 - Response preferences (length, tone, format, "dumb it down" corrections)
 - Delegation habits (subagents, models, specialized workflows, parallelism)

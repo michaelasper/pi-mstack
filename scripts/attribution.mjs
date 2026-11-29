@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join, resolve } from 'node:path';
 import { arch, platform, release, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { cli } from '../tests/helpers.mjs';
+import { cli } from './pi-cli.mjs';
 
 const packageName = '@earendil-works/pi-coding-agent';
 const unavailable = reason => ({ unavailable: reason });
