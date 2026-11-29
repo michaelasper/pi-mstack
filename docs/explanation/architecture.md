@@ -12,6 +12,8 @@ There is one storage exception. Standard npm packing omits `.gitignore`, so the 
 
 `port/` owns the mappings, templates, role registry, and exact patches. `tools/` turns those inputs into `generated/`. The review digest binds both the source manifest and adaptation inputs. A template-only change therefore needs renewed acceptance even when the upstream commit stays the same.
 
+The native role registry also survives upstream role removals. Retention metadata separates roles still declared upstream from identities that Pi keeps for grounding or saved configuration. A checked partition prevents an upstream update from silently invalidating operator choices.
+
 Exact patches deliberately fail when their source hash or expected paragraph changes. This creates maintenance work at the point where a human needs to examine new upstream meaning, instead of silently applying an old assumption to new prose.
 
 Lexical scanning complements that boundary but cannot replace semantic review. It catches registered host vocabulary and known protocol shapes. It cannot prove that every paragraph is a faithful Pi workflow.

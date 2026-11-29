@@ -40,7 +40,7 @@ The agents also work inside workflow scripts through `runs.run` and `runs.all`.
 
 Project instructions apply because these agents serve ordinary repository tasks. Global context and automatic skills stay out of a fresh child. Fresh context does not copy the parent transcript.
 
-Native pi-subagents 0.88.1 adds `contact_supervisor` to both child tool lists. That tool is the supervisory channel, not delegation and not an MCP grant. Captured provider declarations on this version are `read`, `grep`, `find`, `ls`, `contact_supervisor` for the explorer, plus `bash`, `edit`, and `write` for the worker. A schema-bound launch adds `structured_output`. No `subagent`, `bg_wait`, or MCP tool appears by default.
+Native pi-subagents 0.90.0 adds `contact_supervisor` to both child tool lists. That tool is the supervisory channel, not delegation and not an MCP grant. Captured provider declarations on this version are `read`, `grep`, `find`, `ls`, `contact_supervisor` for the explorer, plus `bash`, `edit`, and `write` for the worker. A schema-bound launch adds `structured_output`. No `subagent`, `bg_wait`, or MCP tool appears by default.
 
 Both agents use the fenced child acceptance report that native acceptance injection requests. The worker must supply changed-files, commands-run, and no-staged-files evidence. An async worker launch also infers a required independent reviewer, so its accepted evidence waits at `review-required` until that review exists. A run whose child omits the report is rejected. An acceptance role is evidence policy only.
 

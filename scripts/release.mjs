@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const registry = 'https://registry.npmjs.org/';
@@ -42,6 +42,14 @@ function integrity(path) {
   return 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64');
 }
 
+function assertSourceGuardrails(root) {
+  try {
+    execFileSync(process.execPath, [join(root, 'scripts/guardrails.mjs'), '--root', root], { cwd: root, stdio: 'inherit' });
+  } catch {
+    throw Error('Repository guardrails failed. Fix the reported findings before releasing.');
+  }
+}
+
 export function verifyArtifact(root, tag) {
   const expected = releaseMetadata(root, tag);
   const record = JSON.parse(readFileSync(join(root, 'dist/release.json'), 'utf8'));
@@ -57,6 +65,7 @@ export function verifyArtifact(root, tag) {
 
 export function packRelease(root, tag) {
   const expected = releaseMetadata(root, tag);
+  assertSourceGuardrails(root);
   execFileSync(process.execPath, ['tools/upstream.mjs', 'check'], { cwd: root, stdio: 'inherit' });
   const destination = join(root, 'dist');
   mkdirSync(destination, { recursive: true });
@@ -67,7 +76,16 @@ export function packRelease(root, tag) {
   return verifyArtifact(root, tag);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+function isEntryPoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
   try {
     const [command, ...args] = process.argv.slice(2);
     if (!['check', 'pack', 'verify', 'available'].includes(command) || (args.length !== 0 && (args.length !== 2 || args[0] !== '--tag' || !args[1]))) throw Error('Usage: node scripts/release.mjs <check|pack|verify|available> [--tag vVERSION]');
@@ -77,7 +95,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       result = releaseMetadata(root, tag);
       const published = JSON.parse(execFileSync('npm', ['view', result.name, 'versions', 'dist-tags', '--json', '--registry', registry], { encoding: 'utf8' }));
       validateVersionAdvance(result.version, published);
-    } else result = command === 'check' ? releaseMetadata(root, tag) : command === 'pack' ? packRelease(root, tag) : verifyArtifact(root, tag);
+    } else if (command === 'check') {
+      assertSourceGuardrails(root);
+      result = releaseMetadata(root, tag);
+    } else result = command === 'pack' ? packRelease(root, tag) : verifyArtifact(root, tag);
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

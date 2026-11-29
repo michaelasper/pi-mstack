@@ -1,6 +1,9 @@
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { readFileSync } from 'node:fs';
 import { loadConfig, resolveRole, type RoleSelection } from './config.ts';
 import { evidenceSchema, gateSource, parseGroundingRequest, type GroundingRequest } from './grounding-contract.ts';
+
+const subagentsVersion = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).dependencies['pi-subagents'];
 
 type Snapshot = Readonly<{ sessionId: string; explorer: RoleSelection; explainer: RoleSelection }>;
 
@@ -43,7 +46,7 @@ export function registerGrounding(pi: ExtensionAPI, path: string, report: (ctx: 
       const api = await import('pi-subagents/workflow-resources');
       if (current !== generation) return;
       const owner = pi.getAllTools().find(t => t.name === 'subagent' || t.name === 'subagents_enable');
-      if (!owner) throw Error('Native owner is absent. Load pi-subagents@0.88.1 and reload.');
+      if (!owner) throw Error(`Native owner is absent. Load pi-subagents@${subagentsVersion} and reload.`);
       registration = api.registerWorkflowResource({ sessionId, definition: { name: 'pstack.ground', version: 1, resolve(args) {
         try {
           const request = parseGroundingRequest(args), state = snapshot;
@@ -55,7 +58,7 @@ export function registerGrounding(pi: ExtensionAPI, path: string, report: (ctx: 
       } } });
       diagnostic = `pstack.ground registered. Native owner compatibility and launch eligibility remain unverified. Tool provenance ${JSON.stringify(owner.sourceInfo)}.`;
     } catch (error) {
-      diagnostic = `pstack.ground disabled. Install the npm package with pi-subagents@0.88.1 and reload. ${String(error)}`;
+      diagnostic = `pstack.ground disabled. Install the npm package with pi-subagents@${subagentsVersion} and reload. ${String(error)}`;
       report(ctx, diagnostic, true);
     }
   });

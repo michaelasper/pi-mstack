@@ -1,20 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { sha, json, readJSON, storagePath, disposition, safePath } from './importer.mjs';
+import { readRolePartition } from './roles.mjs';
 
 export function render(root, source, manifest) {
   const mappings = readJSON(join(root, 'port/mappings.json'));
-  const roles = readJSON(join(root, 'port/roles.json'));
   const patches = readJSON(join(root, 'port/patches.json'));
   const policy = readJSON(join(root, 'port/policy.json'));
   const setup = readFileSync(join(source, 'skills/setup-pstack/SKILL.md'), 'utf8');
-  const declared = [...setup.matchAll(/^([a-z][a-z ,\-]+): (?:grok|claude).+$/gm)].map(m => m[1]).sort();
-  if (json(declared) !== json(roles.map(r => r.name).sort())) throw Error('Missing or stale role registry');
+  const { roles, declared } = readRolePartition(root, setup);
   const allProse = manifest.records.filter(r => r.disposition.kind === 'adapt' && r.sourcePath.endsWith('.md') && !r.sourcePath.includes('/scripts/') && !r.sourcePath.includes('/setup-pstack/')).map(r => readFileSync(join(source, storagePath(r)), 'utf8')).join('\n');
-  for (const role of roles) if (!allProse.includes(role.name)) throw Error(`Unreferenced role ${role.name}`);
+  for (const name of declared) if (!allProse.includes(name)) throw Error(`Unreferenced role ${name}`);
   for (const match of allProse.matchAll(/`([^`\n]+)`\s+(line|role|model|selector|panel)\b/g)) {
     if (match[1] === 'classDef') continue;
-    if (!['line', 'role'].includes(match[2]) && !/^[a-z][a-z0-9 ,_\-]*$/i.test(match[1])) continue;
+    if (!/^[a-z][a-z0-9 ,_\-]*$/i.test(match[1])) continue;
     if (!roles.some(role => role.name === match[1])) throw Error(`Unregistered role reference: ${match[1]}`);
   }
   const keys = new Set();

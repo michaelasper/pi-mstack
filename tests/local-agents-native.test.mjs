@@ -8,8 +8,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { packed } from './helpers.mjs';
 
-const version = process.env.MSTACK_LOCAL_PI_VERSION ?? '1.5.0';
-const packageVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const version = process.env.MSTACK_LOCAL_PI_VERSION ?? manifest.devDependencies['@earendil-works/pi-coding-agent'];
+const packageVersion = manifest.version;
 const base = process.env.MSTACK_LOCAL_EVIDENCE ?? mkdtempSync(join(tmpdir(), 'mstack-local-'));
 mkdirSync(base, { recursive: true });
 const artifact = packed();
@@ -20,7 +21,7 @@ const root = join(install, 'node_modules'), pkg = join(root, 'pi-mstack'), sub =
 const installedVersions = Object.fromEntries(['@earendil-works/pi-coding-agent', '@earendil-works/pi-ai', 'pi-subagents', 'pi-mstack'].map(name => [name, JSON.parse(readFileSync(join(root, name, 'package.json'))).version]));
 assert.equal(installedVersions['@earendil-works/pi-coding-agent'], version);
 assert.equal(installedVersions['@earendil-works/pi-ai'], version);
-assert.equal(installedVersions['pi-subagents'], '0.88.1');
+assert.equal(installedVersions['pi-subagents'], manifest.dependencies['pi-subagents']);
 writeFileSync(join(base, 'install.json'), JSON.stringify({ installedVersions, artifact, root }, null, 2));
 process.env.MSTACK_PI_CLI = join(root, '@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 const { isolated, rpc, captures } = await import(join(pkg, 'tests/helpers.mjs'));
@@ -135,7 +136,7 @@ test('packed artifact lists and preflights both local agents with package proven
   }
   for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key];
   Object.assign(process.env, previous);
-  assert.deepEqual(installedVersions, { '@earendil-works/pi-coding-agent': version, '@earendil-works/pi-ai': version, 'pi-subagents': '0.88.1', 'pi-mstack': packageVersion });
+  assert.deepEqual(installedVersions, { '@earendil-works/pi-coding-agent': version, '@earendil-works/pi-ai': version, 'pi-subagents': manifest.dependencies['pi-subagents'], 'pi-mstack': packageVersion });
 });
 
 test('fresh explorer reads local evidence, cannot mutate, and inherits only project context', { timeout: 60000 }, async t => {
@@ -452,5 +453,5 @@ test('defaults preserve grounding agents byte for byte', () => {
   for (const [name, expected] of [['pstack-explorer', '385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2'], ['pstack-explainer', '3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694']]) {
     assert.equal(hash(join(pkg, `generated/agents/${name}.md`)), expected, name);
   }
-  assert.equal(hash(join(pkg, 'upstream/manifest.json')), '6961122244aa92fdf83dd80987351d4db42b80a9e364953a5efd4a3833e9f149');
+  assert.equal(hash(join(pkg, 'upstream/manifest.json')), 'aa2bb1f756f86d7f149b48d2635246e29a8a9ffcb2d77a4bf164bd79561dedba');
 });

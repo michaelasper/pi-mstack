@@ -14,8 +14,8 @@ Subsequent automated publication rejects existing versions and versions no newer
 
 | Command | Effect |
 | --- | --- |
-| `npm run release:check` | Checks identity, public npm configuration, stable version, lockfile and changelog. |
-| `npm run release:pack` | Checks metadata and accepted generated resources, then writes a standard archive and manifest under `dist/`. |
+| `npm run release:check` | Checks repository guardrails, identity, public npm configuration, stable version, lockfile, and changelog. |
+| `npm run release:pack` | Checks source guardrails, metadata, and accepted generated resources, then writes an archive and manifest under `dist/`. |
 | `npm run release:verify` | Checks archive integrity, identity, version and packed changelog against the checkout. |
 | `node scripts/release.mjs available` | Reads registry state and rejects used or non-increasing versions. Requires an existing package. |
 
@@ -23,7 +23,7 @@ Commands accept `--tag vVERSION`; use the npm argument separator when invoking t
 
 `dist/release.json` contains `name`, `version`, `filename`, and SHA-512 SRI `integrity`. It detects byte changes against that manifest, not independent authorisation. The workflow transfers the archive between jobs and pins the publishing checkout to the preparation commit.
 
-`prepack` checks generated resources. `prepublishOnly` checks release metadata. These are convenience guards, not access controls; `--ignore-scripts` bypasses them. The release workflow validates explicitly before publishing its verified archive with lifecycle scripts disabled.
+`prepack` checks repository guardrails and generated resources. `prepublishOnly` checks source guardrails and release metadata. These hooks are not access controls, and `--ignore-scripts` bypasses them. `release:pack` runs source guardrails explicitly before its lifecycle-disabled pack. Guardrails require installed development dependencies, but archive verification does not. The release workflow validates explicitly before publishing its verified archive with lifecycle scripts disabled.
 
 ## CI
 

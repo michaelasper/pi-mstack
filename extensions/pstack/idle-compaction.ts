@@ -28,15 +28,7 @@ const admissible = (ctx: IdleCompactionContext) => Boolean(ctx.model) && ctx.isI
 export function createIdleCompaction(enabled: () => boolean) {
   let state: IdleCompactionState = 'armed';
   let current: string | undefined;
-  let release: (() => void) | undefined;
-
-  const finish = () => {
-    if (state !== 'running') return;
-    state = 'disarmed';
-    const resolve = release;
-    release = undefined;
-    resolve?.();
-  };
+  let active: { done: Promise<void>; resolve: () => void } | undefined;
 
   return {
     state: () => state,
@@ -47,9 +39,9 @@ export function createIdleCompaction(enabled: () => boolean) {
     },
     close() {
       state = 'closed';
-      const resolve = release;
-      release = undefined;
-      resolve?.();
+      const attempt = active;
+      active = undefined;
+      attempt?.resolve();
     },
     /** Evaluate one final settlement. Returns a promise only while a requested compaction runs. */
     settled(ctx: IdleCompactionContext, aborted: boolean): Promise<void> | undefined {
@@ -65,9 +57,18 @@ export function createIdleCompaction(enabled: () => boolean) {
       if (state === 'disarmed' && percent <= idleCompactRearm) state = 'armed';
       if (state !== 'armed' || percent < idleCompactTrigger) return undefined;
       state = 'running';
-      const done = new Promise<void>(resolve => { release = resolve; });
+      let resolve!: () => void;
+      const done = new Promise<void>(release => { resolve = release; });
+      const attempt = { done, resolve };
+      active = attempt;
+      const finish = () => {
+        if (active !== attempt) return;
+        active = undefined;
+        state = 'disarmed';
+        attempt.resolve();
+      };
       ctx.compact({ onComplete: finish, onError: finish });
-      return done;
+      return attempt.done;
     },
   };
 }

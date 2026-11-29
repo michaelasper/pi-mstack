@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "reviewDigest": "962d399faa05ea860d92922818374474b7f543947ac99587b9b2487a618f581e",
+  "reviewDigest": "b146d7b92b2f804112dd898f2d095babdad3ef642dcfa4ba694f7b62fe3bc8bd",
   "inputs": [
     {
       "path": "tools/importer.mjs",
@@ -8,7 +8,11 @@
     },
     {
       "path": "tools/render.mjs",
-      "sha256": "bab89789959fd0a900b66797bcb8a7d2d1a3caf1ad468aa64f8244e417b011c5"
+      "sha256": "9b82a1ec3d3f99e274458307418ba33f2bdd6c2cf258b5dbf5007adededda7e6"
+    },
+    {
+      "path": "tools/roles.mjs",
+      "sha256": "3839e7813017f6bd90ac1931648b78adad5d421d5d127fa9834795c64e457b6c"
     },
     {
       "path": "tools/upstream.mjs",
@@ -23,12 +27,16 @@
       "sha256": "779910e98b22cc41efaaf0c044cae01aed4951d4ee4584a15599e6df888475f0"
     },
     {
+      "path": "port/native-roles.json",
+      "sha256": "078cabbb6e286dc513e475ee596b3d27364920e9c7e86b2a96d57597a27feecb"
+    },
+    {
       "path": "port/patches.json",
-      "sha256": "aabae6597b8427c3b8842851b322f9309fb299a65f7bcb19c9be28d9f55ec482"
+      "sha256": "16d2868b62ebde4ae180bced164e4cbb79fa6806f2e7f691a5fd212f8bff9822"
     },
     {
       "path": "port/policy.json",
-      "sha256": "ab64a8fd5936bb2d388fbde08a7d3869e653605dc8ad6a2970a3053cfbc4e49a"
+      "sha256": "4898714e267b2d500ad418b423d05b82b79a2c4162e0f1a468ba1a611fddadcd"
     },
     {
       "path": "port/required-terms.json",
