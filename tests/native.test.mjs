@@ -49,7 +49,7 @@ test('native dependencies discover packed agents, retain async child output, and
   const { name, version } = JSON.parse(readFileSync(join(artifact.packageRoot, 'package.json'), 'utf8'));
   assert.ok(JSON.stringify(discovery).includes(`${name}@${version}`));
   writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([
-    { name: 'subagent', arguments: { agent: 'comment-sicko', task: `NATIVE_CHILD. Skill path ${join(artifact.packageRoot, 'generated/skills/no-comments/SKILL.md')}`, async: true, model: 'mstack-test/script/model:off', output, options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted API contract test, not prose compliance' } } } },
+    { name: 'subagent', arguments: { agent: 'comment-sicko', label: 'Review comments', task: `NATIVE_CHILD. Skill path ${join(artifact.packageRoot, 'generated/skills/no-comments/SKILL.md')}`, async: true, model: 'mstack-test/script/model:off', output, options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted API contract test, not prose compliance' } } } },
     { name: 'MonitorCreate', arguments: { command: 'sleep 0.3; printf monitor-retained-output', onDone: 'MONITOR_PROVIDER_WAKE' } },
   ]));
   const isMonitor = e => e.type === 'message_end' && e.message?.role === 'custom' && e.message.customType === 'pi-loop' && e.message.details?.trigger?.source === 'monitor:done';
@@ -78,6 +78,8 @@ test('native dependencies discover packed agents, retain async child output, and
     assert.doesNotMatch(request.system, /<pi-mstack-mode>/, `mode stays off on native wake ${token}`);
   }
   assert.ok(client.records.some(e => e.type === 'tool_execution_end' && e.toolName === 'MonitorCreate' && !e.isError));
+  assert.ok(captures(iso.env).some(c => c.pid === client.child.pid && c.tools.includes('WorkflowCreate')));
+  assert.ok(captures(iso.env).some(c => c.pid === client.child.pid && c.tools.includes('OrchestrationCreate')));
   process.stdout.write(`Native evidence ${dir}\n`);
 });
 
