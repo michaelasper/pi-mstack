@@ -8,6 +8,12 @@ import { packed, isolated, captures, rpc } from './helpers.mjs';
 import { cli } from '../scripts/pi-cli.mjs';
 
 const sub = resolve('node_modules/pi-subagents');
+const subagentsVersion = JSON.parse(readFileSync(join(sub, 'package.json'), 'utf8')).version;
+const piVersion = JSON.parse(readFileSync(resolve('node_modules/@earendil-works/pi-coding-agent/package.json'), 'utf8')).version;
+const piMinor = piVersion.split('.').map(Number);
+const skipBuiltinMcpChild = subagentsVersion === '0.90.0' && (piMinor[0] > 1 || (piMinor[0] === 1 && piMinor[1] >= 10))
+  ? 'Upstream pi-subagents@0.90.0 child MCP readiness relies on codemode.reachesTools, which Pi 1.10.0 emptied in favor of registerPendingNamespace'
+  : false;
 const config = (sources, glossary = []) => ({ version: 'pi-mstack/environment/1', sources, glossary });
 const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
 const toolResult = (client, name) => client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === name).at(-1);
@@ -69,8 +75,28 @@ test('packed native MCP wrapper dispatches nonce and bounds its own output, not 
   assert.match(JSON.stringify(entries.filter(e => e.message?.toolName === 'pstack_context').at(-1)), new RegExp('MEMORY_NONCE:' + nonce));
 });
 
-test('native bundled children load relative context once and invoke custom tool and selected stdio MCP', { timeout: 60000 }, async t => {
-  const s = await setup(t, 'children', packageRoot => ({ packages: [packageRoot, sub], subagents: { orcaProgressTabs: { enabled: false }, agentOverrides: { 'comment-sicko': { tools: ['read', 'grep', 'find', 'ls', 'pstack_context', 'fixture_child_tool', 'mcp:docs/search'], extensions: [join(packageRoot, 'tests/fixtures/provider.ts'), join(packageRoot, 'tests/fixtures/child-tool.ts'), join(packageRoot, 'extensions/pstack/context.ts')] } } } }));
+test('native bundled children load relative context once and invoke custom tool', { timeout: 60000 }, async t => {
+  const s = await setup(t, 'children', packageRoot => ({ packages: [packageRoot, sub], subagents: { orcaProgressTabs: { enabled: false }, agentOverrides: { 'comment-sicko': { tools: ['read', 'grep', 'find', 'ls', 'pstack_context', 'fixture_child_tool'], extensions: [join(packageRoot, 'tests/fixtures/provider.ts'), join(packageRoot, 'tests/fixtures/child-tool.ts'), join(packageRoot, 'extensions/pstack/context.ts')] } } } }));
+  const nonce = randomUUID(); const memory = join(s.dir, 'memory'); writeFileSync(memory, 'AUTO_NONCE:' + nonce);
+  writeFileSync(join(s.agentDir, 'pstack/environment.json'), JSON.stringify(config([{ id: 'local', kind: 'memory', path: memory, delivery: 'automatic' }], [{ term: 'Jira', meaning: 'LOCAL_GLOSSARY_' + nonce, availability: 'conditional' }])));
+  await s.client.turn('Inspect tools');
+  if (captures(s.env).at(-1).tools.includes('subagents_enable')) await s.plan([{ name: 'subagents_enable', arguments: {} }]);
+  writeFileSync(s.env.MSTACK_CHILD_PLAN, JSON.stringify([{ name: 'fixture_child_tool', arguments: { nonce } }]));
+  await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN ' + nonce, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted native execution evidence' } } } }]);
+  const result = toolResult(s.client, 'subagent'); assert.equal(result?.isError, false, JSON.stringify(result));
+  assert.match(JSON.stringify(result), new RegExp('CHILD_TOOL_NONCE:' + nonce));
+  assert.deepEqual(readLines(s.env.MSTACK_CHILD_LOG), [{ nonce }]);
+  const requests = captures(s.env).filter(c => c.messages.some(m => m.role === 'user' && JSON.stringify(m).includes('EXECUTE_CHILD_PLAN')) && c.tools.includes('fixture_child_tool'));
+  assert.equal(requests.length, 2, JSON.stringify(requests));
+  for (const request of requests) {
+    assert.equal(request.system.split('LOCAL_GLOSSARY_' + nonce).length - 1, 1);
+    assert.equal(JSON.stringify(request.messages).split('AUTO_NONCE:' + nonce).length - 1, 1);
+    assert.doesNotMatch(request.system, /<pi-mstack-role-data>/);
+  }
+});
+
+test('native bundled children invoke selected stdio MCP', { timeout: 60000, skip: skipBuiltinMcpChild }, async t => {
+  const s = await setup(t, 'children-mcp', packageRoot => ({ packages: [packageRoot, sub], subagents: { orcaProgressTabs: { enabled: false }, agentOverrides: { 'comment-sicko': { tools: ['read', 'grep', 'find', 'ls', 'pstack_context', 'fixture_child_tool', 'mcp:docs/search'], extensions: [join(packageRoot, 'tests/fixtures/provider.ts'), join(packageRoot, 'tests/fixtures/child-tool.ts'), join(packageRoot, 'extensions/pstack/context.ts')] } } } }));
   const nonce = randomUUID(); const memory = join(s.dir, 'memory'); writeFileSync(memory, 'AUTO_NONCE:' + nonce);
   writeFileSync(join(s.agentDir, 'pstack/environment.json'), JSON.stringify(config([{ id: 'local', kind: 'memory', path: memory, delivery: 'automatic' }, { id: 'docs', kind: 'mcp', tool: 'mcp__docs__search', queryArgument: 'query' }], [{ term: 'Jira', meaning: 'LOCAL_GLOSSARY_' + nonce, availability: 'conditional' }])));
   await s.client.turn('Inspect tools');
@@ -81,13 +107,6 @@ test('native bundled children load relative context once and invoke custom tool 
   assert.match(JSON.stringify(result), new RegExp('CHILD_TOOL_NONCE:' + nonce)); assert.match(JSON.stringify(result), new RegExp('MCP_NONCE:' + nonce));
   assert.deepEqual(readLines(s.env.MSTACK_CHILD_LOG), [{ nonce }]);
   assert.equal(readLines(s.serverLog).filter(r => r.request.params.arguments.query === nonce).length, 1);
-  const requests = captures(s.env).filter(c => c.messages.some(m => m.role === 'user' && JSON.stringify(m).includes('EXECUTE_CHILD_PLAN')) && c.tools.includes('fixture_child_tool'));
-  assert.equal(requests.length, 2, JSON.stringify(requests));
-  for (const request of requests) {
-    assert.equal(request.system.split('LOCAL_GLOSSARY_' + nonce).length - 1, 1);
-    assert.equal(JSON.stringify(request.messages).split('AUTO_NONCE:' + nonce).length - 1, 1);
-    assert.doesNotMatch(request.system, /<pi-mstack-role-data>/);
-  }
 });
 
 test('default child allowlists remain narrow while relative context loads in foreground and background', { timeout: 60000 }, async t => {

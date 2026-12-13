@@ -56,6 +56,13 @@ test('evidence-only never starts an explainer and explain receives native associ
   assert.equal(explained.value.evidence.explorers[0].attribution.actualModel, null);
   for (const spec of [...explained.calls[0], explained.calls[1].spec]) assert.equal(Object.hasOwn(spec, 'acceptance'), false, 'native resolved agent default stays authoritative');
   assert.equal(explained.calls[0][0].model, 'provider/explorer:high');
+  assert.equal(explained.calls[0][0].label, 'Explore: one');
+  assert.equal(explained.calls[0][1].label, 'Explore: two');
+  assert.equal(explained.calls[1].spec.label, 'Explain grounding');
+  const longAngle = 'a'.repeat(100);
+  const labelled = await execute([result()], { task: 'Explain', angles: [longAngle], mode: 'evidence-only' });
+  assert.equal([...labelled.calls[0][0].label].length, 60);
+  assert.equal(labelled.calls[0][0].label.startsWith('Explore: '), true);
   for (const explanation of [Error('rejected'), { ...result('explain'), ok: false }]) assert.equal((await execute(explorers, request, explanation)).value.status, 'blocked');
   assert.equal(usable(result()), true);
 });

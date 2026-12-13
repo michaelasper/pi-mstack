@@ -10,7 +10,7 @@ A substitute must satisfy the original requirement with retained evidence. Missi
 
 ### Task
 
-Use native subagent with agent, task, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools.
+Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools.
 
 ### AskQuestion
 
@@ -90,7 +90,7 @@ Use native branch mode and the separate role-data section. Do not create Cursor 
 
 ### agent-transcripts
 
-Acquire the current session path in Pi's local built-in bash tool with `printf '%s\n' "${PI_SESSION_FILE:-}"`. Pi 1.5.0 injects PI_SESSION_FILE into its shell tools, not arbitrary terminals. It is unset for ephemeral sessions and can be disabled or absent in overridden or remote tools. If absent, request an exact retained path from the operator or a retained native run record. Do not guess a path. Read only the first JSONL line initially, for example `head -n 1 -- "$PI_SESSION_FILE"`, and verify the session header type, id against PI_SESSION_ID when available, and cwd against the authorized workspace before reading entries. For operator-provided paths, substitute the exact quoted path and confirm its session identity and scope. A cwd match alone does not authorize other sessions. Pi JSONL entries form a tree through id/parentId. The whole file is not necessarily the current branch. When an extension exposes sessionManager, use getBranch() for the active branch; otherwise label file-based findings as session-wide and do not guess the active leaf. Cross-chat mining without an authorized corpus is blocked. Never recursively search or glob global sessions, follow parentSession pointers without authorization, or silently use Cursor transcripts. Pass only exact authorized paths to children. The audit script separately requires an explicitly authorized workspace history directory with its workspace marker.
+Acquire the current session path in Pi's local built-in bash tool with `printf '%s\n' "${PI_SESSION_FILE:-}"`. Pi 1.5.0+ injects PI_SESSION_FILE into its shell tools, not arbitrary terminals. It is unset for ephemeral sessions and can be disabled or absent in overridden or remote tools. If absent, request an exact retained path from the operator or a retained native run record. Do not guess a path. Read only the first JSONL line initially, for example `head -n 1 -- "$PI_SESSION_FILE"`, and verify the session header type, id against PI_SESSION_ID when available, and cwd against the authorized workspace before reading entries. For operator-provided paths, substitute the exact quoted path and confirm its session identity and scope. A cwd match alone does not authorize other sessions. Pi JSONL entries form a tree through id/parentId. The whole file is not necessarily the current branch. When an extension exposes sessionManager, use getBranch() for the active branch; otherwise label file-based findings as session-wide and do not guess the active leaf. Cross-chat mining without an authorized corpus is blocked. Never recursively search or glob global sessions, follow parentSession pointers without authorization, or silently use Cursor transcripts. Pass only exact authorized paths to children. The audit script separately requires an explicitly authorized workspace history directory with its workspace marker.
 
 ### Cursor-only features
 
@@ -102,7 +102,7 @@ Read the corresponding generated SKILL.md or invoke /skill:name. pstack and setu
 
 ### loops
 
-Use pi-loop LoopCreate/List/Update/Delete for scheduled work and MonitorCreate/List/Stop for command completion. Record controller IDs, stop conditions, and maxFires. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution. Never use OrchestrationCreate as a delegation bridge to npm:pi-subagents.
+Use pi-loop LoopCreate/List/Update/Delete for scheduled work, WorkflowCreate for durable multi-phase workflows, MonitorCreate/List/Stop for command completion, and OrchestrationCreate/Get for bounded independent-item swarms when registered against npm:pi-subagents RPC v1. Keep single delegations, chains, and scripted workflows on native subagent. Record controller IDs, stop conditions, and maxFires. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution.
 
 ### MCP
 

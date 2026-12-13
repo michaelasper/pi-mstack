@@ -5,8 +5,8 @@
 | Component | Contract |
 | --- | --- |
 | Node.js | Minimum 22.19.0. CI covers 22.19.0, 24, and 26 on Ubuntu 24.04, plus 26 on macOS 15. |
-| Pi | Minimum and pinned SDK 1.7.0. The contract suite covers CLI, SDK, RPC, PTY, native children, local agents, and grounding on 1.7.0. |
-| pi-loop | Tested with `@trevonistrevon/pi-loop` 0.8.2. Scheduling and monitors require an active host. |
+| Pi | Minimum and pinned SDK 1.10.0. The contract suite covers CLI, SDK, RPC, PTY, native children, local agents, and grounding on 1.10.0. Selected built-in MCP tools in child sessions are skipped on 1.10.0 because the pinned subagents readiness hook still uses `codemode.reachesTools`, which Pi 1.10.0 emptied in favor of `pi.registerPendingNamespace()`/`pi.getPendingNamespaces()`. |
+| pi-loop | Tested with `@trevonistrevon/pi-loop` 0.8.6. Scheduling, workflows, monitors, and RPC v1 orchestration against `pi-subagents` require an active host. |
 | pi-subagents | Tested with `pi-subagents` 0.90.0. Native preflight controls launch eligibility. |
 | Local agents | `pstack-local-explorer` and `pstack-local-worker` are covered by the native matrix on installed packages. Defaults are not enforced grants. See [local agent limits](local-agents.md). |
 | Upstream pstack | Version 0.15.49 at commit `4d5593ed7f5d978ab643800443aad3d8c131d289`. |

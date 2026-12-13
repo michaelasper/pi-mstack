@@ -20,10 +20,10 @@ This is not Cursor cloud agents, Benny automation, Bugbot, or a substitute for r
 
 ## Install
 
-Requires **Node.js 22.19 or later** and **Pi 1.7.0**. Install from npm through Pi’s package manager:
+Requires **Node.js 22.19 or later** and **Pi 1.10.0**. Install from npm through Pi’s package manager:
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.8.2
+pi install npm:@trevonistrevon/pi-loop@0.8.6
 pi install npm:pi-subagents@0.90.0
 pi install npm:pi-mstack
 ```

@@ -35,6 +35,8 @@ export default function pstack(pi: ExtensionAPI) {
   const root = resolve(dirname(ownPath), '../..');
   const path = configPath(getAgentDir());
   const skillPath = (name: string) => resolve(root, 'generated/skills', name, 'SKILL.md');
+  const adapterPath = resolve(root, 'generated/docs/harness/pi.md');
+  const bundledSkills = resolve(root, 'generated/skills');
   const report = (ctx: ExtensionContext, text: string, error = false) => {
     if (ctx.hasUI) ctx.ui.notify(text, error ? 'error' : 'info');
     else process.stderr.write(`pi-mstack: ${text}\n`);
@@ -155,7 +157,7 @@ export default function pstack(pi: ExtensionAPI) {
   pi.on('before_agent_start', (event, ctx) => {
     const sections = event.systemPromptOptions.sections;
     delete sections['pi-mstack-mode'];
-    if (!collisions().length && isEnabled(ctx)) sections['pi-mstack-mode'] = `Poteto Mode is enabled on this branch. Read ${skillPath('poteto-mode')} in full before work, including the Principles index and Pi adapter. Read applicable leaves. Restore these instructions after compaction. The parent owns the playbook.`;
+    if (!collisions().length && isEnabled(ctx)) sections['pi-mstack-mode'] = `Poteto Mode is enabled on this branch. Read ${skillPath('poteto-mode')} in full before work, including the Principles index. Read the Pi adapter at ${adapterPath}. Resolve applicable bundled skills under ${bundledSkills}, not the user skills directory. Restore these instructions after compaction. The parent owns the playbook.`;
     const planSection = plan.section();
     if (planSection) sections['pi-mstack-plan'] = planSection;
     else delete sections['pi-mstack-plan'];
@@ -182,7 +184,7 @@ export default function pstack(pi: ExtensionAPI) {
       }
       const active = new Set(pi.getActiveTools());
       const tools = pi.getAllTools();
-      const capabilities = ['subagents_enable', 'subagent', 'LoopCreate', 'MonitorCreate'].map(name => {
+      const capabilities = ['subagents_enable', 'subagent', 'LoopCreate', 'MonitorCreate', 'WorkflowCreate', 'OrchestrationCreate'].map(name => {
         const tool = tools.find(t => t.name === name);
         return `${name}: ${tool ? active.has(name) ? 'present' : 'inactive' : 'absent'}${tool ? ' ' + JSON.stringify(tool.sourceInfo) : ''}`;
       });
@@ -191,7 +193,7 @@ export default function pstack(pi: ExtensionAPI) {
         const tool = tools.find(tool => tool.name === operation.target.tool);
         return `Context ${role}/${name}: ${operation.effect}; ${operation.target.tool}; ${operationStatus(operation.target.tool, tools, active)}; ${operation.target.selector ? 'selector configured, identity unverified' : 'not grant-ready, no selector'}${operation.effect === 'write' && tool?.sourceInfo?.path !== 'builtin:mcp' ? '; unsupported write adapter' : ''}`;
       }));
-      report(ctx, [`Mode ${isEnabled(ctx) ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx))].join('\n'));
+      report(ctx, [`Mode ${isEnabled(ctx) ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx))].join('\n'));
     },
   });
   pi.registerCommand('setup-pstack', {

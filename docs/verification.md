@@ -92,10 +92,10 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/plan-native.test.mjs tests/idle-c
 Run the supported version with a fresh evidence destination.
 
 ```sh
-MSTACK_GROUNDING_PI_VERSION=1.7.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.7.0 node --test tests/grounding-native.test.mjs
+MSTACK_GROUNDING_PI_VERSION=1.10.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.10.0 node --test tests/grounding-native.test.mjs
 ```
 
-These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.7.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
+These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.10.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
 
 ## Statechart execution and live verification
 
@@ -192,7 +192,7 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/goa
 
 `tests/context.test.mjs` separately checks an uncooperative provider deadline and branch invalidation. `tests/environment.test.mjs` checks scoped merging, size bounds and file containment. These tests do not establish protection against hostile local processes with the same filesystem permissions.
 
-The dependency tree pins Pi 1.7.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
+The dependency tree pins Pi 1.10.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
 
 ```sh
 MSTACK_PI_CLI=/absolute/path/to/pi-coding-agent/dist/bundle/cli.js MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/mode-input.test.mjs

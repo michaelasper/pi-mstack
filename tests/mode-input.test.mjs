@@ -26,6 +26,9 @@ for (const mode of ['print', 'json']) {
       const requests = captures(iso.env);
       assert.equal(requests.length, 1);
       assert.match(requests[0].system, /<pi-mstack-mode>/);
+      for (const resource of ['generated/docs/harness/pi.md', 'generated/skills']) {
+        assert.ok(requests[0].system.includes(join(artifact.packageRoot, resource)), `missing packaged resource location: ${resource}`);
+      }
       assert.match(requests[0].messages.at(-1).content[0].text, /<skill name="poteto-mode"/);
       assert.ok(requests[0].messages.at(-1).content[0].text.endsWith(prompt));
     }

@@ -7,11 +7,19 @@ const subagentsVersion = JSON.parse(readFileSync(new URL('../../package.json', i
 
 type Snapshot = Readonly<{ sessionId: string; explorer: RoleSelection; explainer: RoleSelection }>;
 
+function childLabel(prefix: string, detail?: string): string {
+  if (!detail) return prefix;
+  const clean = detail.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+  return clean ? [...`${prefix}: ${clean}`].slice(0, 60).join('') : prefix;
+}
+
 export function compileGrounding(request: GroundingRequest, explorer: string, explainer?: string) {
   const spec = { agent: 'pstack-explorer', context: 'fresh', model: explorer, outputMode: 'file-only', outputSchema: evidenceSchema };
+  const explorerLabels = request.angles.map(angle => childLabel('Explore', angle));
   return `${gateSource}
 const request = ${JSON.stringify(request)};
-const specs = request.angles.map((angle, i) => ({ ...${JSON.stringify(spec)}, key: 'explore-' + i, output: 'explore-' + i + '.json', task: 'Inspect repository sources for this task and angle. Return the requested structured report.\\n' + JSON.stringify({task: request.task, angle}) }));
+const labels = ${JSON.stringify(explorerLabels)};
+const specs = request.angles.map((angle, i) => ({ ...${JSON.stringify(spec)}, key: 'explore-' + i, label: labels[i], output: 'explore-' + i + '.json', task: 'Inspect repository sources for this task and angle. Return the requested structured report.\\n' + JSON.stringify({task: request.task, angle}) }));
 let explorers;
 try { explorers = await runs.all(specs); }
 catch (error) { return {status:'blocked', blockers:[String(error).slice(0,4096)]}; }
@@ -20,7 +28,7 @@ if (explorers.length !== specs.length || explorers.some((r,i) => r.key !== specs
 const evidence = {version:1, explorers:explorers.map(r => bind(r, ${JSON.stringify(explorer)}))};
 if (bytes(JSON.stringify(evidence)) > 131072) return {status:'blocked', blockers:['Evidence packet exceeds 128 KiB.'], partialReferences};
 ${request.mode === 'evidence-only' ? "return {status:'evidence-ready', evidence};" : `let result;
-try { result = await runs.run('explain', { ...${JSON.stringify({ ...spec, agent: 'pstack-explainer', model: explainer, output: 'explanation.json' })}, task: 'Explain the task using only this evidence packet. Preserve source limitations. Return the requested structured report.\\n' + JSON.stringify({task:request.task,evidence}) }); }
+try { result = await runs.run('explain', { ...${JSON.stringify({ ...spec, agent: 'pstack-explainer', model: explainer, label: 'Explain grounding', output: 'explanation.json' })}, task: 'Explain the task using only this evidence packet. Preserve source limitations. Return the requested structured report.\\n' + JSON.stringify({task:request.task,evidence}) }); }
 catch (error) { return {status:'blocked', blockers:[String(error).slice(0,4096)], evidence}; }
 if (!usable(result)) return {status:'blocked', blockers:['Explainer evidence or native acceptance failed.'], evidence};
 return {status:'explained', evidence, explanation:bind(result, ${JSON.stringify(explainer)})};`}`;
