@@ -60,6 +60,7 @@ These are identity observations before tests, not execution attestation, proof t
 | Standard package | `tests/packed.test.mjs` unpacks the ordinary tarball and runs its shipped offline check. Export reconstructs all original source paths, hashes, and modes, including `.gitignore`. Names, visibility, MIT attribution, and dormant exclusions are checked. |
 | Config and setup | `tests/runtime.test.mjs` and `tests/setup.test.mjs` exercise invalid config, full model IDs, ordered repeated panels, scope diagnostics, unsupported thinking, cancellation, declined confirmation, restrictive file mode, and stale-write refusal. The setup flow runs through actual RPC dialogs. |
 | Mode and role prompts | Packed SDK and RPC tests capture provider-visible prompts with mode on and off, standalone skills, custom wakes, new and resumed sessions, forks, tree navigation, and reload. |
+| Role launch usage | `tests/role-usage.test.mjs` checks exact selectors, inheritance, ordered seats, attribution, and branch counts. `tests/role-usage-native.test.mjs` checks real packed launches, notice and metadata persistence, diagnostics, workflow children, and manual and overflow compaction restatement. |
 | Collision refusal | RPC exercises a competing extension command and a competing user skill. The foreign skill's `off` argument is not consumed, and no mode event is written. |
 | Native dependencies | `tests/native.test.mjs` correlates an async child run ID with completion delivery and its bound output. A separate `monitor:done` custom wake must reach a later parent provider request. Captures assert role data and mode off on both native wakes. Enabled-mode custom wakes have separate SDK coverage, not enabled-mode native monitor/completion evidence. Cleanup checks require parent and child processes to exit. |
 | Native policy | Native tests observe rejected global scope, strict inheritance, per-agent scope, and thinking-ceiling requests. Explicit parent selection defeats a conflicting native agent model override. `tests/runtime-regressions.test.mjs` also observes trusted project policy replacement despite conflicting user settings. Doctor labels merged settings as observations. |
@@ -82,6 +83,12 @@ Retain the native records with:
 ```sh
 MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/plan-native.test.mjs tests/idle-compaction-native.test.mjs
 ```
+
+## Role launch usage
+
+The packed RPC tests use the configured Pi CLI and pi-subagents 0.90.0. They distinguish foreground launches and subprocess workflow children, verify that only mismatches write custom entries, and check that adding a notice preserves the native result and structured content. The diagnostics make no provider requests. Branch evidence includes a session reopen, fork cut, and tree navigation. The compaction tests inspect the provider request rather than treating a saved compaction entry as proof of restatement.
+
+The default suite uses the repository's pinned Pi. To repeat the narrow compatibility check with an independently installed Pi 1.7.0 and pi-subagents 0.90.0, set `MSTACK_PI_CLI` to that install's absolute `dist/bundle/cli.js` and run `node --test tests/role-usage-native.test.mjs`. This is not a change to the supported package peer range.
 
 ## Grounding execution
 
