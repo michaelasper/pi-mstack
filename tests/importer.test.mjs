@@ -171,19 +171,24 @@ test('worker embedding drift fails generate check, CLI check, and npm run check'
     cpSync(join(root, name), join(dir, name), { recursive: true });
   }
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
+  symlinkSync(join(root, 'tests'), join(dir, 'tests'));
   generate(dir);
   generate(dir, { check: true });
 
   const checkCli = () => spawnSync(process.execPath, [join(dir, 'tools/upstream.mjs'), 'check', '--root', dir], { encoding: 'utf8' });
+  const runNpmCheck = () => spawnSync('npm', ['run', 'check'], { cwd: dir, encoding: 'utf8' });
   assert.equal(checkCli().status, 0);
+  const cleanNpmCheck = runNpmCheck();
+  assert.equal(cleanNpmCheck.status, 0, cleanNpmCheck.stderr + cleanNpmCheck.stdout);
 
   const agentPath = join(dir, 'generated/agents/pstack-local-explorer.md');
   const agentOriginal = readFileSync(agentPath);
   writeFileSync(agentPath, agentOriginal.toString('utf8').replace('working for the operator', 'working for an imposter'));
   assert.throws(() => generate(dir, { check: true }), /Generated drift/);
   assert.notEqual(checkCli().status, 0);
-  const npmCheck = spawnSync('npm', ['run', 'check'], { cwd: dir, encoding: 'utf8' });
+  const npmCheck = runNpmCheck();
   assert.notEqual(npmCheck.status, 0);
+  assert.match(npmCheck.stderr, /Generated drift/);
   writeFileSync(agentPath, agentOriginal);
 
   const workerPath = join(dir, 'generated/skills/poteto-mode/worker.md');

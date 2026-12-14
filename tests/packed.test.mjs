@@ -28,14 +28,14 @@ test('tarball ships local and grounding agent base templates with embedded worke
   const index = JSON.parse(readFileSync(join(root, 'generated/index.json')));
   const workerBytes = readFileSync(join(root, 'generated/skills/poteto-mode/worker.md'));
   const workerHash = sha(workerBytes);
+  const delimitedBlock = `<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`;
   const stripEmbeddedSection = (bytes, name) => {
     const text = bytes.toString('utf8');
     const marker = '\nThe operator rules (`worker.md`) are already supplied below;';
     const start = text.indexOf(marker);
     assert.notEqual(start, -1, `${name} has embedded worker section`);
     const section = text.slice(start);
-    assert.ok(section.includes(`<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`), `${name} embeds exact worker bytes`);
-    assert.equal(text.slice(start + section.length), '', `${name} ends after closing delimiter`);
+    assert.ok(section.endsWith(delimitedBlock), `${name} embeds exact worker bytes and ends after closing delimiter`);
     return Buffer.from(text.slice(0, start), 'utf8');
   };
   for (const name of ['pstack-local-explorer', 'pstack-local-worker']) {
@@ -61,7 +61,7 @@ test('tarball ships local and grounding agent base templates with embedded worke
   }
   for (const name of ['poteto-agent', 'comment-sicko']) {
     const bytes = readFileSync(join(root, 'generated/agents', name + '.md'));
-    assert.ok(bytes.includes(workerBytes), `${name} embeds exact worker bytes`);
+    assert.ok(bytes.toString('utf8').endsWith(delimitedBlock), `${name} embeds exact worker bytes and ends after closing delimiter`);
     const record = index.find(row => row.path === `agents/${name}.md`);
     assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: workerHash });
   }

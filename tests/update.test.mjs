@@ -411,6 +411,12 @@ test('worker adaptation updates all six agent embeds together and rejects missin
   missingWorker.manifest.records = missingWorker.manifest.records.filter(r => r.sourcePath !== 'skills/poteto-mode/worker.md');
   assert.throws(() => render(missingWorker.root, missingWorker.source, missingWorker.manifest), /Missing or empty generated skills\/poteto-mode\/worker\.md/);
 
+  for (const emptyWorkerContent of ['', '   \n\t  ', '---\nname: worker\n---\n   \n']) {
+    const emptyWorker = roleFixture(t);
+    writeFileSync(join(emptyWorker.source, 'skills/poteto-mode/worker.md'), emptyWorkerContent);
+    assert.throws(() => render(emptyWorker.root, emptyWorker.source, emptyWorker.manifest), /Missing or empty generated skills\/poteto-mode\/worker\.md/);
+  }
+
   const missingTarget = roleFixture(t);
   missingTarget.manifest.records = missingTarget.manifest.records.filter(r => r.sourcePath !== 'agents/comment-sicko.md');
   const missingTargetPatches = readJSON(join(missingTarget.root, 'port/patches.json'));
@@ -423,9 +429,11 @@ test('worker adaptation updates all six agent embeds together and rejects missin
   writeFileSync(tplPath, readFileSync(tplPath, 'utf8') + '\n<pi-mstack-worker sha256="stale">\n');
   assert.throws(() => render(duplicateMarker.root, duplicateMarker.source, duplicateMarker.manifest), /Existing worker embedding marker/);
 
-  for (const badBody of ['No frontmatter at all.\n', '---\nname: pstack-local-explorer\n---\n\n']) {
-    const malformed = roleFixture(t);
-    writeFileSync(join(malformed.root, 'port/templates/pstack-local-explorer.md'), badBody);
-    assert.throws(() => render(malformed.root, malformed.source, malformed.manifest), /Malformed packaged agent target/);
+  for (const targetName of ['pstack-local-explorer', 'poteto-agent', 'comment-sicko']) {
+    for (const badBody of ['No frontmatter at all.\n', `---\nname: ${targetName}\n---\n   \n`]) {
+      const malformed = roleFixture(t);
+      writeFileSync(join(malformed.root, 'port/templates', `${targetName}.md`), badBody);
+      assert.throws(() => render(malformed.root, malformed.source, malformed.manifest), new RegExp(`Malformed packaged agent target: agents/${targetName}\\.md`));
+    }
   }
 });

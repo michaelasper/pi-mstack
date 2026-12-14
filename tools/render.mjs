@@ -85,6 +85,9 @@ export function render(root, source, manifest) {
         ? `\n\nWhen reading this file directly, resolve \`${link}\` relative to this file and read the Pi adapter before following these instructions. When these rules are embedded in a packaged agent prompt, apply the supplied mandatory gates and question mapping and require the full Pi adapter before interpreting any further host-specific instructions. Its native mappings take precedence over host-specific source vocabulary. Mandatory evidence and authority gates remain blocking.\n\n`
         : `\n\nRead [the Pi adapter](${link}) before following these instructions. Its native mappings take precedence over host-specific source vocabulary. Mandatory evidence and authority gates remain blocking.\n\n`;
       const fm = text.match(/^---\n[\s\S]*?\n---\n/);
+      const body = fm ? text.slice(fm[0].length) : text;
+      if (d.outputPath === 'skills/poteto-mode/worker.md' && !body.trim()) throw Error('Missing or empty generated skills/poteto-mode/worker.md');
+      if (PACKAGED_WORKER_AGENTS.some(name => d.outputPath === `agents/${name}.md`) && (!fm || !body.trim())) throw Error(`Malformed packaged agent target: ${d.outputPath}`);
       text = fm ? text.slice(0, fm[0].length) + preamble + text.slice(fm[0].length) : preamble.trimStart() + text;
       bytes = Buffer.from(text);
     }
