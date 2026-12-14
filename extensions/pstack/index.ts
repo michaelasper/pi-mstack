@@ -15,6 +15,7 @@ import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
+import { formatModeStatus, playbookSectionKey, playbookSelectionInstruction, registerPlaybook } from './playbook.ts';
 
 export const modeType = 'pi-mstack/mode';
 function branchMode(entries: readonly SessionEntry[]): boolean | undefined {
@@ -49,10 +50,6 @@ export default function pstack(pi: ExtensionAPI) {
   const plan = registerPlan(pi, ownPath);
   let idleCompactEnabled = false;
   const idleCompaction = createIdleCompaction(() => idleCompactEnabled);
-  pi.on('context', (event, ctx) => {
-    const messages = plan.inject(ctx, event.messages);
-    if (messages) return { messages };
-  });
   pi.on('agent_settled', async (event, ctx) => {
     const running = idleCompaction.settled(ctx, event.aborted);
     if (running) await running;
@@ -96,6 +93,24 @@ export default function pstack(pi: ExtensionAPI) {
     }
     return problems;
   }
+  const playbook = registerPlaybook(pi, { ownPath, root, modeType, isEnabled, hasModeCollision: () => collisions().length > 0, onChange: syncModeState });
+  const modeAvailable = (ctx: ExtensionContext) => isEnabled(ctx) && !collisions().length;
+  function syncModeState(ctx: ExtensionContext) {
+    const enabled = isEnabled(ctx);
+    const available = enabled && !collisions().length;
+    playbook.syncActive(available);
+    ctx.ui.setStatus('pi-mstack', enabled ? formatModeStatus(playbook.resolve(ctx), enabled) : undefined);
+    return available;
+  }
+  pi.on('context', (event, ctx) => {
+    const planned = plan.inject(ctx, event.messages);
+    const messages = playbook.injectReminder(ctx, planned ?? event.messages, modeAvailable(ctx)) ?? planned;
+    if (messages) return { messages };
+  });
+  pi.on('context_with_system', (event, ctx) => {
+    const messages = playbook.syncContextWithSystem(ctx, event.messages, modeAvailable(ctx));
+    if (messages) return { messages };
+  });
   function ownsResources(ctx: ExtensionContext) {
     const problems = collisions();
     if (problems.length) report(ctx, problems.join('\n') + '\nDisable the conflicting port or resource and reload. State is unchanged.', true);
@@ -112,7 +127,7 @@ export default function pstack(pi: ExtensionAPI) {
   function setMode(ctx: ExtensionContext, enabled: boolean) {
     if (!canChangeMode(ctx)) return false;
     if (branchMode(ctx.sessionManager.getBranch()) !== enabled) pi.appendEntry(modeType, { version: 1, enabled });
-    ctx.ui.setStatus('pi-mstack', enabled ? 'Poteto Mode' : undefined);
+    syncModeState(ctx);
     return true;
   }
   // Route prompts through the input pipeline, not a fire-and-forget command
@@ -146,18 +161,24 @@ export default function pstack(pi: ExtensionAPI) {
     for (const problem of collisions()) report(ctx, problem, true);
     const state = loadConfig(path);
     if (state.kind === 'invalid') report(ctx, state.diagnostic, true);
-    ctx.ui.setStatus('pi-mstack', isEnabled(ctx) ? 'Poteto Mode' : undefined);
+    playbook.start();
+    syncModeState(ctx);
     if (pi.getFlag('pstack-plan') === true) plan.start();
     idleCompactEnabled = pi.getFlag('pstack-idle-compact') === true;
     idleCompaction.reset();
   });
-  pi.on('session_tree', (_event, ctx) => {
-    ctx.ui.setStatus('pi-mstack', isEnabled(ctx) ? 'Poteto Mode' : undefined);
-  });
+  pi.on('session_tree', (_event, ctx) => { syncModeState(ctx); });
   pi.on('before_agent_start', (event, ctx) => {
+    const available = syncModeState(ctx);
     const sections = event.systemPromptOptions.sections;
     delete sections['pi-mstack-mode'];
-    if (!collisions().length && isEnabled(ctx)) sections['pi-mstack-mode'] = `Poteto Mode is enabled on this branch. Read ${skillPath('poteto-mode')} in full before work, including the Principles index. Read the Pi adapter at ${adapterPath}. Resolve applicable bundled skills under ${bundledSkills}, not the user skills directory. Restore these instructions after compaction. The parent owns the playbook.`;
+    if (available) {
+      sections['pi-mstack-mode'] = `Poteto Mode is enabled on this branch. Read ${skillPath('poteto-mode')} in full before work, including the Principles index. Read the Pi adapter at ${adapterPath}. Resolve applicable bundled skills under ${bundledSkills}, not the user skills directory. Restore these instructions after compaction. The parent owns the playbook.`;
+      if (playbook.available()) sections['pi-mstack-mode'] += ` ${playbookSelectionInstruction}`;
+    }
+    const playbookSection = playbook.sectionContent(ctx, available);
+    if (playbookSection === undefined) delete sections[playbookSectionKey];
+    else sections[playbookSectionKey] = playbookSection;
     const planSection = plan.section();
     if (planSection) sections['pi-mstack-plan'] = planSection;
     else delete sections['pi-mstack-plan'];
@@ -177,7 +198,7 @@ export default function pstack(pi: ExtensionAPI) {
         if (state.kind === 'invalid') { report(ctx, `Refusing to overwrite ${path}. ${state.diagnostic}`, true); return; }
         try {
           saveConfig(path, { ...state.config, potetoModeDefault: match[1] === 'on' }, state.original);
-          ctx.ui.setStatus('pi-mstack', isEnabled(ctx) ? 'Poteto Mode' : undefined);
+          syncModeState(ctx);
           report(ctx, `Poteto Mode default saved: ${match[1]}. Explicit branch on/off choices still take precedence.`);
         } catch (error) { report(ctx, String(error), true); }
         return;
@@ -193,7 +214,9 @@ export default function pstack(pi: ExtensionAPI) {
         const tool = tools.find(tool => tool.name === operation.target.tool);
         return `Context ${role}/${name}: ${operation.effect}; ${operation.target.tool}; ${operationStatus(operation.target.tool, tools, active)}; ${operation.target.selector ? 'selector configured, identity unverified' : 'not grant-ready, no selector'}${operation.effect === 'write' && tool?.sourceInfo?.path !== 'builtin:mcp' ? '; unsupported write adapter' : ''}`;
       }));
-      report(ctx, [`Mode ${isEnabled(ctx) ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx))].join('\n'));
+      const enabled = isEnabled(ctx);
+      const playbookCollision = playbook.collisionDiagnostic();
+      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx))].join('\n'));
     },
   });
   pi.registerCommand('setup-pstack', {
