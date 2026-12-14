@@ -347,10 +347,10 @@ test('child runtime refuses both requested feature flags and exposes neither fea
   const modelRuntime = await ModelRuntime.create({ authPath: join(iso.agentDir, 'auth.json'), modelsPath: join(iso.agentDir, 'models.json'), refreshOnCreate: false, allowModelNetwork: false });
   const services = await createAgentSessionServices({
     cwd: dir, agentDir: iso.agentDir, settingsManager, modelRuntime,
-    extensionFlagValues: new Map([['pstack-plan', true], ['pstack-idle-compact', true]]),
+    extensionFlagValues: new Map([['pstack-plan', true], ['pstack-idle-compact', true], ['pstack-no-sleep-poll', 'block']]),
     resourceLoaderOptions: { noContextFiles: true, noThemes: true, noPromptTemplates: true, additionalExtensionPaths: [join(artifact.packageRoot, 'tests/fixtures/provider.ts')] },
   });
-  assert.ok(services.diagnostics.some(diagnostic => diagnostic.message.includes('Unknown options: --pstack-plan, --pstack-idle-compact')));
+  assert.ok(services.diagnostics.some(diagnostic => diagnostic.message.includes('Unknown options: --pstack-plan, --pstack-idle-compact, --pstack-no-sleep-poll')));
   const manager = SessionManager.inMemory(dir);
   const { session } = await createAgentSessionFromServices({ services, sessionManager: manager });
   const errors = [];

@@ -69,6 +69,8 @@ Use the packaged `pstack-local-explorer` and `pstack-local-worker` agents for or
 
 Two optional flags are off by default. `pi --pstack-plan` adds a `pstack_plan` tool that keeps one validated ordered plan on the session branch across compaction, reload, navigation, and forks, with a compare-and-append revision that rejects stale writes. `pi --pstack-idle-compact` compacts once at 80 percent context usage when the agent settles idle, and rearms at or below 70 percent. See [saved plans and idle compaction](docs/reference/plans.md) for the schema, privacy limits, stale-write recovery, and the native abort caveat.
 
+A third optional flag, `pi --pstack-no-sleep-poll=warn|block` (default `off`), guards model-issued `bash` calls against shell sleep polling when `MonitorCreate` from `pi-loop` is active, steering waits to `MonitorCreate` with `onDone` and `"timeout": 0`. See [commands and configuration](docs/configuration.md#sleep-poll-guard) for heuristic bounds, escape hatches, and child-runtime limits.
+
 ## Documentation
 
 Choose the kind of help you need:
