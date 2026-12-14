@@ -995,16 +995,54 @@ function isTargetContextSetterCommand(words: readonly WordToken[]): boolean {
   return false;
 }
 
+type ShellEvidence = { reads: string[]; sleepPoll: boolean };
+
+function collectReadOperands(words: readonly WordToken[], reads: string[]) {
+  const name = words[0].literal?.replace(/^\/(?:usr\/)?bin\//, '');
+  if (name !== 'cat' && name !== 'sed') return;
+  let needsScript = name === 'sed';
+  let i = 1;
+  for (; i < words.length; i++) {
+    const arg = words[i].literal;
+    if (arg === undefined) return;
+    if (arg === '--') { i++; break; }
+    if (!arg.startsWith('-') || arg === '-') break;
+    if (name === 'cat') {
+      if (!/^-[AbEenstTuv]+$/.test(arg)) return;
+    } else if (/^-[nErzs]*e/.test(arg) || arg === '--expression' || arg.startsWith('--expression=')) {
+      if (/^-[nErzs]*e$/.test(arg) || arg === '--expression') i++;
+      needsScript = false;
+    } else if (!/^-[nErzs]+$/.test(arg) && arg !== '--quiet' && arg !== '--silent') return;
+  }
+  if (needsScript) i++;
+  for (; i < words.length; i++) {
+    const path = words[i].literal;
+    if (path && path !== '-') reads.push(path);
+  }
+}
+
+export function inspectShellCommand(command: string): ShellEvidence {
+  const evidence: ShellEvidence = { reads: [], sleepPoll: false };
+  try {
+    detectBounded(command, 0, false, false, evidence);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return { reads: [], sleepPoll: false };
+  }
+  return evidence;
+}
+
 function detectBounded(
   command: string,
   depth: number,
   inOuterLoop: boolean,
   inChangedTargetContext: boolean,
+  evidence?: ShellEvidence,
 ): PollMatch | undefined {
   if (typeof command !== 'string' || Buffer.byteLength(command, 'utf8') > maxCommandBytes) return undefined;
   const tokens = tokenize(command);
   if (!tokens) return undefined;
-  if (hasAllowSleepComment(tokens)) return undefined;
+  if (!evidence && hasAllowSleepComment(tokens)) return undefined;
 
   const loopStack: Array<{ phase: 'cond' | 'body'; firstSleepPos?: number }> = [];
   const contextStack: boolean[] = [inChangedTargetContext];
@@ -1038,10 +1076,16 @@ function detectBounded(
       contextStack[contextStack.length - 1] = true;
     }
 
+    if (evidence) collectReadOperands(words, evidence.reads);
     const head = words[0].literal;
     if (head === 'sleep' || head === '/bin/sleep' || head === '/usr/bin/sleep') {
       const parsed = analyzeSleepArgs(words.slice(1));
       if (parsed) {
+        if (evidence) {
+          const inLoop = loopStack.length > 0 || inOuterLoop;
+          evidence.sleepPoll ||= inLoop ? parsed.dynamic || (parsed.seconds ?? 0) > 0 : (parsed.seconds ?? 0) >= 30;
+          return;
+        }
         if (loopStack.length > 0) {
           if (parsed.dynamic || (parsed.seconds !== undefined && parsed.seconds >= loopThresholdSeconds)) {
             const top = loopStack.at(-1)!;
@@ -1084,6 +1128,7 @@ function detectBounded(
           1,
           loopStack.length > 0 || inOuterLoop,
           contextStack.at(-1)! || commandHasTargetAssignment,
+          evidence,
         );
         if (innerMatch) {
           if (loopStack.length > 0 && innerMatch.kind === 'loop') {

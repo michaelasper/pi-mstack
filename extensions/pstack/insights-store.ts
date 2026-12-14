@@ -110,7 +110,9 @@ async function discover(root: string, diagnostics: Counts): Promise<File[]> {
       if (await realpath(directory) !== directory || !(await lstat(directory)).isDirectory()) throw Error('Unsafe directory');
       for (const item of await readdir(directory, { withFileTypes: true })) {
         const path = join(directory, item.name);
-        if (item.isDirectory()) directories.push(path);
+        if (item.isDirectory()) {
+          if (item.name !== 'subagent-artifacts') directories.push(path);
+        }
         else if (item.isSymbolicLink()) increment(diagnostics, 'symlinks skipped');
         else if (item.name.endsWith('.jsonl')) {
           try {

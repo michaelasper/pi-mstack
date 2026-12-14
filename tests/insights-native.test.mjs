@@ -67,7 +67,7 @@ test('packed insights scans real parent and async child transcripts, bash timeou
     { name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN NATIVE_CHILD', model: 'mstack-test/script/model:off', async: true,
       options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted native transcript contract' } } } },
     { name: 'MonitorCreate', arguments: { command: 'sleep 0.3; printf PRIVATE_MONITOR_BODY', onDone: 'PRIVATE_MONITOR_WAKE' } },
-    { name: 'read', arguments: { path: join(packageRoot, 'generated/skills/poteto-mode/playbooks/bug-fix.md') } },
+    { name: 'bash', arguments: { command: `sed -n '1p' "${join(packageRoot, 'generated/skills/poteto-mode/playbooks/bug-fix.md')}"` } },
     { name: 'bash', arguments: { command: 'printf PRIVATE_BASH_BODY; sleep 5', timeout: 1 } },
   ]));
   const wake = type => client.records.find(e => e.type === 'message_end' && e.message?.customType === type);
@@ -92,7 +92,7 @@ test('packed insights scans real parent and async child transcripts, bash timeou
   assert.match(markdown, /Child models linked to an accepted run\n\n- `mstack-test\/script\/model`: 1/);
   assert.match(markdown, /Generic agent selectors .*member: 1/);
   assert.match(markdown, /Monitors — created: 1; completedObserved: 1; deletedOrStopped: 0; failed: 0; wakes: 1/);
-  assert.match(markdown, /Bash timeouts: 1; bash calls containing a lexical sleep indicator: 1/);
+  assert.match(markdown, /Bash timeouts: 1; bash calls with a sleep in a loop or a wait of at least 30 seconds: 0/);
   assert.doesNotMatch(markdown, /PRIVATE_|NATIVE_CHILD/);
   assert.deepEqual(captures(iso.env), requests);
   assert.deepEqual(sessionHashes(iso.agentDir), hashes);
