@@ -67,16 +67,16 @@
   },
   {
     "path": "docs/harness/pi.md",
-    "sha256": "314f24d2761cd2de098c503cd739648ad75290aba095d01fce811ff6c9f171dd",
+    "sha256": "b5cc0e890b27a9175a3e75e9273bde4fd965226da5a151bfff40dafc5cdc48af",
     "gitMode": "100644",
-    "sourceHash": "2943fd8956a3f1a2e1d9e0e51343867228b39ac87c8b9fd470dd5a8983847dc4",
+    "sourceHash": "1946c67e44c0bf00f4a2ac0c9a009e58ae4ba56a59fdf213bae0bf2c34bc3bb4",
     "adapterId": "mapping-registry"
   },
   {
     "path": "host-coverage.json",
     "sha256": "81c30711d87c6321e6ca1ec5318025ae8efd1870f7e3d48f8522a27e28648839",
     "gitMode": "100644",
-    "sourceHash": "2943fd8956a3f1a2e1d9e0e51343867228b39ac87c8b9fd470dd5a8983847dc4",
+    "sourceHash": "1946c67e44c0bf00f4a2ac0c9a009e58ae4ba56a59fdf213bae0bf2c34bc3bb4",
     "adapterId": "scanner"
   },
   {

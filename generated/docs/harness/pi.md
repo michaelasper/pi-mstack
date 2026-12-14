@@ -10,7 +10,25 @@ A substitute must satisfy the original requirement with retained evidence. Missi
 
 ### Task
 
-Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed.
+Use native subagent with `agent`, `task`, `label`, `async`, `model`, `cwd`, `worktree`, `output`, `action`, `id`, and `message` at the top level. Put only documented nested controls such as `timeoutMs` in `options`; never pass `options.tools` or put top-level fields inside `options`. Enable `subagents_enable` first when needed, inspect resolved definitions and required child extensions (doctor does not prove child readiness), and replace illustrative paths and `provider/model:high` with accessible absolute paths and the exact effective selector. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed.
+
+For kickoffs exceeding a few hundred lines, write the authorized brief once to a child-readable file and pass a one-line `task` referencing it, keeping mandatory worker opening instructions when applicable (this is guidance, not a runtime size limit). Confirm the intended local `cwd` exists and is a directory before launch; create an explicitly managed worktree before naming its path, or use native `worktree: true` from an existing eligible repository—never guess a future worktree path.
+
+Canonical `subagent` call example:
+
+```json
+{
+  "agent": "pstack-local-explorer",
+  "task": "Read /absolute/briefs/auth.md and complete its bounded investigation.",
+  "async": true,
+  "model": "provider/model:high",
+  "cwd": "/absolute/existing-repository",
+  "output": "/absolute/reports/auth.md",
+  "options": {
+    "timeoutMs": 120000
+  }
+}
+```
 
 ### AskQuestion
 

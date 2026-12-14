@@ -124,3 +124,28 @@ test('documented acquisition command uses the installed Pi shell session API', a
     assert.equal(missing.content[0].text.trim(), '');
   }
 });
+
+test('packed Task mapping includes file-backed kickoff, top-level options, cwd guidance, and canonical JSON example', () => {
+  const taskMatch = adapter.match(/### Task\n\n([\s\S]*?)\n### AskQuestion/);
+  assert.ok(taskMatch, '### Task section present in generated adapter');
+  const taskSection = taskMatch[1];
+  assert.match(taskSection, /exceeding a few hundred lines.*child-readable file.*one-line `task`/);
+  assert.match(taskSection, /at the top level/);
+  assert.match(taskSection, /never pass `options\.tools` or put top-level fields inside `options`/i);
+  assert.match(taskSection, /Confirm the intended local `cwd` exists and is a directory/);
+  assert.match(taskSection, /worktree: true/);
+  assert.match(taskSection, /Never guess a future worktree path/i);
+  assert.match(taskSection, /doctor does not prove child readiness/i);
+
+  const fences = [...taskSection.matchAll(/Canonical `subagent` call example:\n\n```json\n([\s\S]*?)\n```/g)];
+  assert.equal(fences.length, 1, 'exactly one marked JSON example in Task section');
+  const example = JSON.parse(fences[0][1]);
+  assert.equal(example.agent, 'pstack-local-explorer');
+  assert.equal(example.task.includes('\n'), false);
+  assert.match(example.task, /\/absolute\/briefs\/auth\.md/);
+  assert.equal(example.async, true);
+  assert.equal(example.model, 'provider/model:high');
+  assert.equal(example.cwd, '/absolute/existing-repository');
+  assert.equal(example.output, '/absolute/reports/auth.md');
+  assert.deepEqual(example.options, { timeoutMs: 120000 });
+});

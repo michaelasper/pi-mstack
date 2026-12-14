@@ -15,6 +15,7 @@ import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
+import { formatAgentChecks, inspectPackageAgents } from './agent-tools.ts';
 import { registerSleepPoll } from './sleep-poll.ts';
 import { runInsights } from './insights.ts';
 import { formatRoleUsageSummary, registerRoleUsage, roleLaunchGuidance, summarizeBranchRoleUsage } from './role-usage.ts';
@@ -233,7 +234,8 @@ export default function pstack(pi: ExtensionAPI) {
       }));
       const enabled = isEnabled(ctx);
       const playbookCollision = playbook.collisionDiagnostic();
-      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, sleepPoll.status(tools, active), ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx)), usage()].join('\n'));
+      const agentChecks = inspectPackageAgents(root, tools, active);
+      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, sleepPoll.status(tools, active), ...capabilities, ...formatAgentChecks(agentChecks), groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx)), usage()].join('\n'));
     },
   });
   pi.registerCommand('setup-pstack', {
