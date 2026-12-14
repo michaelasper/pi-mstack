@@ -35,15 +35,25 @@ export default function provider(pi: ExtensionAPI) {
     streamSimple(model, context, options) {
       const stream = createAssistantMessageEventStream();
       const log = process.env.MSTACK_CAPTURE;
-      if (log) appendFileSync(log, JSON.stringify({ pid: process.pid, model: model.id, tools: pi.getActiveTools(), providerTools: getCurrentTools(context.messages), system: getCurrentSystemPrompt(context.messages), messages: context.messages }) + '\n');
+      if (log) appendFileSync(log, JSON.stringify({ pid: process.pid, model: model.id, tools: pi.getActiveTools(), providerTools: getCurrentTools(context.messages), reasoning: options?.reasoning, system: getCurrentSystemPrompt(context.messages), messages: context.messages }) + '\n');
       const usagePath = process.env.MSTACK_USAGE;
       const usage = (() => { try { return usagePath ? JSON.parse(readFileSync(usagePath, 'utf8')) as { input?: number; output?: number } : {} } catch { return {} } })();
       const message: AssistantMessage = { role: 'assistant', provider: model.provider, api: model.api, model: model.id, timestamp: Date.now(), content: [], stopReason: 'stop', usage: { input: usage.input ?? 1, output: usage.output ?? 1, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.input ?? 1) + (usage.output ?? 1), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
       const summary = context.messages.some(m => m.role === 'system' && JSON.stringify(m).includes('context summarization assistant'));
-      const last = context.messages.filter(m => !(m.role === 'user' && (JSON.stringify(m).includes('Context source ') || JSON.stringify(m).includes('Saved pstack plan for this branch')))).at(-1);
+      const last = context.messages.filter(m => !(m.role === 'user' && (['Context source ', 'Saved pstack plan for this branch', 'Restated pstack role table after compaction.', 'Poteto Mode reminder:'].some(marker => JSON.stringify(m).includes(marker))))).at(-1);
       const text = JSON.stringify(last) ?? "";
       const agentName = () => /<active_agent name="([^"]+)"\/>/.exec(getCurrentSystemPrompt(context.messages) ?? '')?.[1] ?? /AGENT:([a-z0-9-]+)/.exec(JSON.stringify(context.messages))?.[1];
       let calls: Array<{ name: string; arguments: ToolCall['arguments'] }> = [];
+      const probePath = process.env.MSTACK_WORKER_PROBE;
+      const probe = probePath && existsSync(probePath) ? JSON.parse(readFileSync(probePath, 'utf8')) as { token: string; expectedWorkerText: string; taskPath: string; workerPath: string } : undefined;
+      const isChild = !pi.getActiveTools().includes('subagent') && /<active_agent name="[^"]+"\/>/.test(getCurrentSystemPrompt(context.messages) ?? '');
+      const isWorkerProbe = Boolean(probe && isChild && context.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(probe.token)));
+      if (!summary && isWorkerProbe && probe && last?.role === 'user' && text.includes(probe.token)) {
+        const system = getCurrentSystemPrompt(context.messages) ?? '';
+        const explicitRead = context.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(`Read ${probe.workerPath} before anything else.`));
+        const useEmbedded = !explicitRead && system.includes(probe.expectedWorkerText);
+        calls = [{ name: 'read', arguments: { path: useEmbedded ? probe.taskPath : probe.workerPath } }];
+      }
       if (!summary && last?.role === 'user' && text.includes('EXECUTE_TEST_PLAN') && process.env.MSTACK_PLAN) calls = JSON.parse(readFileSync(process.env.MSTACK_PLAN, 'utf8'));
       if (!summary && last?.role === 'user' && text.includes('EXECUTE_CHILD_PLAN') && process.env.MSTACK_CHILD_PLAN) {
         const planDir = process.env.MSTACK_CHILD_PLAN_DIR, name = agentName();
@@ -90,7 +100,11 @@ export default function provider(pi: ExtensionAPI) {
           const finalDir = process.env.MSTACK_CHILD_FINAL_DIR, name = agentName();
           const finalFile = finalDir && name ? `${finalDir}/${name}.txt` : undefined;
           const finalText = finalFile && existsSync(finalFile) ? readFileSync(finalFile, 'utf8') : '';
-          const output = childPlan && last?.role === 'toolResult' ? JSON.stringify(context.messages.filter(m => m.role === 'toolResult').map(m => m.content)) + (finalText ? '\n\n' + finalText : '') : text.includes('NATIVE_CHILD') ? 'native-child-retained' : 'scripted-complete';
+          const rules = process.env.MSTACK_INSIGHTS_RULES;
+          const suggestion = rules && getCurrentSystemPrompt(context.messages)?.startsWith('Suggest up to five short, general AGENTS.md rules');
+          const explicitRead = Boolean(probe && context.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(`Read ${probe.workerPath} before anything else.`)));
+          const probePrefix = isWorkerProbe && probe ? `WORKER_PROBE_RESULT:${!explicitRead && (getCurrentSystemPrompt(context.messages) ?? '').includes(probe.expectedWorkerText) ? 'embedded' : 'fallback'}\n` : '';
+          const output = suggestion ? readFileSync(rules, 'utf8') : (childPlan || isWorkerProbe) && last?.role === 'toolResult' ? probePrefix + JSON.stringify(context.messages.filter(m => m.role === 'toolResult').map(m => m.content)) + (finalText ? '\n\n' + finalText : '') : text.includes('NATIVE_CHILD') ? 'native-child-retained' : 'scripted-complete';
           message.content.push({ type: 'text', text: output });
           stream.push({ type: 'text_start', contentIndex: 0, partial: message });
           stream.push({ type: 'text_delta', contentIndex: 0, delta: output, partial: message });

@@ -71,7 +71,9 @@ Multiline short prompts and saved defaults require version 0.2.0 or later. The a
 | `/pstack default` | Reports the saved default without changing it. |
 | `/setup-pstack` | Opens transactional setup, or reports instructions headlessly. |
 | `/setup-pstack import <path>` | Previews and replaces roles from a strict legacy layout. |
-| `/pstack doctor` | Reports mode, roles, collisions, and observable dependency tools. |
+| `/pstack doctor` | Reports mode, roles, role launch usage, collisions, and observable dependency tools. |
+| `/pstack roles --usage` | Reports matched, mismatched, and unknown launches on the current branch without inference. |
+| `/pstack insights [--days N] [--samples] [--suggest]` | Writes a private [local usage and friction report](reference/insights.md). Only confirmed suggestions send aggregate numbers to a model. |
 
 Mode requests and default-setting writes while the agent is busy are refused. No mode entry or default change is persisted and no task is queued. Retry after settlement. Short and native skill routes accept same-line and multiline tasks; the input hook normalizes them before native skill expansion, without forwarding another user message. Extension-origin messages are left untouched and do not activate persistent mode, even when an extension opts into skill expansion.
 
@@ -80,6 +82,16 @@ The extension commands are `setup-pstack`, `pstack`, and `goal`. Mode routes use
 Mode entries use custom type `pi-mstack/mode` with version `1`. The latest explicit mode entry among active-branch ancestors determines the current state; otherwise the saved default applies. Even an explicit off while already off is recorded, so enabling the default later cannot undo it. Default changes affect new sessions and existing branches without explicit entries. Invalid configuration never enables the default or gets overwritten by the toggle. The extension sets separate system-prompt sections for mode and role data. It does not replace the host prompt, launch children, or intercept unrelated delegation.
 
 Doctor reports tool presence or inactivity from public metadata. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect native list or get metadata before claiming the bundled definition's restrictions.
+
+## Role launch usage
+
+When delegating for a role, put `pstack-role: <exact role name>` on its own line in the native `task` kickoff. Keep any required `worker.md` first line. Untagged launches can still be attributed by an unambiguous bundled playbook or skill path, or by the dedicated `pstack-explorer` and `pstack-explainer` agent names. Shared agent names and ordinary task prose do not determine a role.
+
+Pass the exact effective selector, including the listed thinking suffix. For `inherit-parent` and `auto`, pass the resolved parent selector, not the alias or an omitted `model`. A panel launch can match any available seat; append `#N` to check a particular seat in configured order, for example `pstack-role: arena runners#2`. An invalid tag is reported as unknown. Roles with invalid configuration or no available applicable seat are also unknown, not mismatches.
+
+Checks are observational. For a mismatch, Pi appends a one-line result notice and saves a `pi-mstack/role-launch` custom entry. All observations, including matched and unknown, are saved under `pi-mstack/role-usage` in the native `subagent` result details. Counts follow the current branch, using selectors resolved at launch time rather than rechecking old results. Management calls are excluded. Workflow child observations are included when the launch hook runs before the parent tool result; detached children starting after that result and launches without those tool hooks are not included. A match does not imply native preflight, launch success, or completion.
+
+After manual or automatic compaction, the extension inserts the current role table after the compaction summary in the provider request. It does not save the restatement in the session transcript.
 
 ## Optional plan and compaction flags
 

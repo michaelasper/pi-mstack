@@ -22,6 +22,7 @@ assert.equal(installedVersions['pi-subagents'], manifest.dependencies['pi-subage
 writeFileSync(join(base, 'install.json'), JSON.stringify({ installedVersions, pack, root }, null, 2));
 process.env.MSTACK_PI_CLI = join(root, '@earendil-works/pi-coding-agent/dist/bundle/cli.js');
 const { isolated, rpc, captures } = await import(join(pkg, 'tests/helpers.mjs'));
+const workerText = readFileSync(join(pkg, 'generated/skills/poteto-mode/worker.md'), 'utf8');
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
 const acceptanceReport = { criteriaSatisfied: [{ id: 'criterion-1', status: 'satisfied', evidence: 'Scripted fixture returns a configured report. No source inspection or command execution is claimed.' }], changedFiles: [], testsAddedOrUpdated: [], commandsRun: [], validationOutput: [], residualRisks: ['Synthetic fixture citations are not source truth.'], manualNotes: 'Only the structured_output protocol was exercised.' };
 const domain = nonce => ({ version: 1, status: 'complete', findings: [{ claim: nonce, sources: [{ kind: 'repository', path: 'fixture-source.ts', revision: 'working-tree', firstLine: 1, lastLine: 1 }] }], limitations: ['Synthetic fixture only.'] });
@@ -121,6 +122,7 @@ for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 
         if (early || variant === 'explicit-rejection') assert.equal(children.length, 0);
         else assert.ok(children.length >= 2, 'negative cases must exercise real children');
         for (const c of children) {
+          assert.ok(c.system.includes(workerText), `${variant} child system embeds worker.md`);
           for (const tool of ['read', 'grep', 'find', 'ls', 'structured_output']) assert.ok(c.tools.includes(tool));
           for (const tool of ['bash', 'edit', 'write', 'subagent', 'pstack_context']) assert.equal(c.tools.includes(tool), false);
         }
