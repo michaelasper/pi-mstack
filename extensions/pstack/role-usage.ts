@@ -58,7 +58,6 @@ const kickoffPaths = [
   ['playbooks/hillclimb.md', 'hillclimb'],
   ['skills/swarm/SKILL.md', 'swarm workers'],
   ['skills/interrogate/SKILL.md', 'interrogate reviewers'],
-  ['skills/arena/SKILL.md', 'arena runners'],
 ].map(([path, role]) => ({ pattern: new RegExp('(?:^|[\\s/`\'"(<])' + path.replaceAll('.', '\\.') + '(?=\\.?(?:$|[\\s`\'">),:;!?]))'), role }));
 
 function unknownTag(tag: string): LaunchRole {
@@ -79,8 +78,7 @@ export function resolveLaunchRole(input: Input): LaunchRole {
   if (agent === 'pstack-explorer' || agent === 'pstack-explainer') {
     return { role: agent === 'pstack-explorer' ? 'how explorer' : 'how explainer', roleSource: 'inferred-agent' };
   }
-  const inferred = new Set(kickoffPaths.filter(cue => cue.pattern.test(task)).map(({ role }) =>
-    role === 'arena runners' && /\bcross-judge\b/.test(task) ? 'arena cross-judge pool' : role));
+  const inferred = new Set(kickoffPaths.filter(cue => cue.pattern.test(task)).map(({ role }) => role));
   if (inferred.size === 1) return { role: [...inferred][0], roleSource: 'inferred-kickoff' };
   return { role: null, roleSource: 'unknown' };
 }

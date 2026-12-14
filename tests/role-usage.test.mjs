@@ -111,9 +111,10 @@ test('launch role attribution prefers explicit tags, then structural evidence, n
     ['`playbooks/feature.md` and `playbooks/refactoring.md`', 'feature, refactoring'],
     ['/pstack/playbooks/bug-fix.md', 'bug-fix'], ['/pstack/playbooks/perf-issue.md', 'perf-issue'],
     ['Read playbooks/hillclimb.md.', 'hillclimb'], ['Read skills/swarm/SKILL.md', 'swarm workers'],
-    ['Read skills/interrogate/SKILL.md', 'interrogate reviewers'], ['Read skills/arena/SKILL.md', 'arena runners'],
-    ['Read skills/arena/SKILL.md to cross-judge', 'arena cross-judge pool'],
+    ['Read skills/interrogate/SKILL.md', 'interrogate reviewers'],
   ]) assert.deepEqual(resolveLaunchRole({ task }), { role, roleSource: 'inferred-kickoff' });
+  assert.deepEqual(resolveLaunchRole({ task: 'Read skills/arena/SKILL.md. Produce candidate 1 only; do not cross-judge other candidates.' }), { role: null, roleSource: 'unknown' });
+  assert.deepEqual(resolveLaunchRole({ task: 'Read skills/arena/SKILL.md to cross-judge' }), { role: null, roleSource: 'unknown' });
   for (const task of ['Read playbooks/bug-fix.md and playbooks/feature.md', 'A bug-fix hillclimb', 'playbooks/bug-fix.md.backup']) {
     assert.deepEqual(resolveLaunchRole({ task, agent: 'poteto-agent' }), { role: null, roleSource: 'unknown' });
   }
