@@ -23,4 +23,3 @@ The command prints the report location and a warning if evidence is partial. It 
 | Pstack checks | Historical role tables establish known explorer and explainer comparisons. Generic subagent selectors can show table membership, but their intended role is unknown. The retry check observes omitted or substituted selectors on the next request for a single agent after a rejected explicit selector on the same branch. Playbook coverage divides mode-on parents with at least one successful read while enabled by all mode-on parents. Unopened playbooks are those not observed in the window. Worker overhead counts successful `worker.md` reads per child, excluding inherited fork history. |
 
 These are observations, not compliance findings. No denominator is shown as zero percent when it is empty. Rankings are limited to the top 20 labels.
-EOF
