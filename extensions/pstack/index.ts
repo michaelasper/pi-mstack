@@ -15,6 +15,7 @@ import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
+import { formatRoleUsageSummary, registerRoleUsage, roleLaunchGuidance, summarizeBranchRoleUsage } from './role-usage.ts';
 import { formatModeStatus, playbookSectionKey, playbookSelectionInstruction, registerPlaybook } from './playbook.ts';
 
 export const modeType = 'pi-mstack/mode';
@@ -48,6 +49,7 @@ export default function pstack(pi: ExtensionAPI) {
   pi.registerFlag('pstack-plan', { description: 'Enable the pstack_plan saved-plan tool', type: 'boolean', default: false });
   pi.registerFlag('pstack-idle-compact', { description: 'Compact native context once at 80 percent usage when the agent settles idle', type: 'boolean', default: false });
   const plan = registerPlan(pi, ownPath);
+  const roleUsage = registerRoleUsage(pi, path);
   let idleCompactEnabled = false;
   const idleCompaction = createIdleCompaction(() => idleCompactEnabled);
   pi.on('agent_settled', async (event, ctx) => {
@@ -104,7 +106,8 @@ export default function pstack(pi: ExtensionAPI) {
   }
   pi.on('context', (event, ctx) => {
     const planned = plan.inject(ctx, event.messages);
-    const messages = playbook.injectReminder(ctx, planned ?? event.messages, modeAvailable(ctx)) ?? planned;
+    const reminded = playbook.injectReminder(ctx, planned ?? event.messages, modeAvailable(ctx)) ?? planned;
+    const messages = roleUsage.injectPostCompaction(ctx, reminded ?? event.messages) ?? reminded;
     if (messages) return { messages };
   });
   pi.on('context_with_system', (event, ctx) => {
@@ -183,12 +186,18 @@ export default function pstack(pi: ExtensionAPI) {
     if (planSection) sections['pi-mstack-plan'] = planSection;
     else delete sections['pi-mstack-plan'];
     const table = roleData(loadConfig(path), ctx);
-    sections['pi-mstack-role-data'] = table + '\n' + policyStatus(pi.getSettings(), ctx.isProjectTrusted(), table);
+    sections['pi-mstack-role-data'] = table + '\n' + roleLaunchGuidance + '\n' + policyStatus(pi.getSettings(), ctx.isProjectTrusted(), table);
   });
   pi.registerCommand('pstack', {
-    description: 'Report diagnostics, or set default mode with default on/off.',
+    description: 'Report diagnostics or roles --usage, or set default mode with default on/off.',
     handler: async (args, ctx) => {
       const arg = args.trim();
+      const usage = () => formatRoleUsageSummary(summarizeBranchRoleUsage(ctx.sessionManager.getBranch()));
+      if (/^roles(?:\s|$)/.test(arg)) {
+        if (/^roles\s+--usage$/.test(arg)) report(ctx, usage());
+        else report(ctx, 'Usage: /pstack roles --usage', true);
+        return;
+      }
       if (/^default(?:\s|$)/.test(arg)) {
         if (arg === 'default') { report(ctx, `Poteto Mode default: ${defaultMode() ? 'on' : 'off'}. Use /pstack default on or /pstack default off.`); return; }
         const match = arg.match(/^default (on|off)$/);
@@ -216,7 +225,7 @@ export default function pstack(pi: ExtensionAPI) {
       }));
       const enabled = isEnabled(ctx);
       const playbookCollision = playbook.collisionDiagnostic();
-      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx))].join('\n'));
+      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, ...capabilities, groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx)), usage()].join('\n'));
     },
   });
   pi.registerCommand('setup-pstack', {
