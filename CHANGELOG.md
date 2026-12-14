@@ -4,6 +4,28 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+### Added
+
+- Explicit, branch-persistent Poteto Mode playbook selection via `pstack_playbook`, validated against `generated/index.json` and `generated/index.sha256`, injected across compaction and forks, and reported in `/pstack doctor` and the mode status line (#57).
+- Generation-time embedding of `generated/skills/poteto-mode/worker.md` into all six packaged Pi agents with hash-checked drift validation, removing the read-first `worker.md` turn for verified packaged agents (#58).
+- Passive role-table launch observation (`pstack-role: <role>[#N]` tags and strictly structural inference), mismatch notices and custom entries, `/pstack roles --usage`, and transient post-compaction role-table restatement (#59).
+- `/pstack insights [--days N] [--samples] [--suggest]` for local, read-only Pi session tree and nested child friction/usage reporting with zero model calls by default and pre-confirmed numeric-only suggestion egress (#60).
+- Opt-in `--pstack-no-sleep-poll <warn|block>` guard steering shell sleep-polling loops and probes to `MonitorCreate` when monitor tools are active, with `# pstack:allow-sleep` escape hatch and passive `/pstack doctor` status (#56).
+- Passive packaged-agent tool and explicit `subagentOnlyExtensions` path checks in `/pstack doctor`, plus file-backed kickoff, `cwd`, and top-level `subagent` option guidance in the Pi adapter (#61).
+
+### Changed
+
+- Update Pi SDK and minimum host to 1.10.0 (`@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, `@earendil-works/pi-agent-core`), `@trevonistrevon/pi-loop` to 0.8.6, `typebox` to 1.4.9, `@types/node` to 26.6.12, and `fast-check` to 4.11.0 (#55).
+- Emit bounded `label` values on `pstack.ground` workflow children for `pi-subagents` 0.90.0 Fleet/session naming, surface `WorkflowCreate` and `OrchestrationCreate` in `/pstack doctor`, and include packaged adapter and skills paths in the mode prompt and diagnostics (#55).
+- Raise the offline statechart CI job timeout from 10 to 20 minutes to match the main CI workflow on macOS runners.
+
+### Migration
+
+- Upgrade Pi to 1.10.0 or later and update `@trevonistrevon/pi-loop` to 0.8.6 alongside `pi-subagents` 0.90.0.
+- Selected built-in MCP tools in `pi-subagents` 0.90.0 child sessions remain skipped on Pi 1.10.0 until `pi-subagents` migrates child MCP readiness from `codemode.reachesTools` to `pi.getPendingNamespaces()`.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
