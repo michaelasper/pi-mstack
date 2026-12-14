@@ -4,6 +4,18 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-14
+
+### Fixed
+
+- `/pstack insights` skips duplicate transcripts in `subagent-artifacts/` and recognizes legacy `pstack-poteto-mode` entries. A path in a prompt does not enable mode.
+- Skill, playbook, and worker read counts now include literal `cat` and read-only `sed` file arguments in successful Bash calls.
+- Workflow selector checks use recorded child launches without counting duplicate notices. When records are missing, the report labels requests inferred from literal inline scripts. It never runs the scripts.
+- Sleep counts exclude standalone waits under 30 seconds. Sleeps inside loops still count. The live sleep guard is unchanged.
+- `/pstack insights` reports missing messages and invalid Bash commands and continues to process later entries.
+
+No configuration or session migration is required. Rerun `/pstack insights` to generate a report with the revised counts.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added
