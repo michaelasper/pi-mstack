@@ -172,7 +172,10 @@ test('SDK validates unchanged packed Task example against registered subagent to
   assert.deepEqual(loader.getExtensions().errors, []);
   const manager = SessionManager.create(dir, join(iso.agentDir, 'sessions'));
   const { session } = await createAgentSession({ cwd: dir, agentDir: iso.agentDir, resourceLoader: loader, modelRuntime, settingsManager, sessionManager: manager });
-  t.after(() => session.dispose());
+  t.after(async () => {
+    try { await session.extensionRunner?.emit({ type: 'session_shutdown', reason: 'quit' }); } catch {}
+    session.dispose();
+  });
   const extensionErrors = [];
   await session.bindExtensions({ onError: error => extensionErrors.push(error) });
   await session.setModel(modelRuntime.getModel('mstack-test', 'script/model'));
