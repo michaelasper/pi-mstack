@@ -277,7 +277,6 @@ function roleFixture(t, { declared = upstreamRoles, native = bundledNativeRoles,
   const root = mkdtempSync(join(tmpdir(), 'mstack-roles-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const name of ['tools', 'port']) cpSync(name, join(root, name), { recursive: true });
-  writeFileSync(join(root, 'port/patches.json'), '{}\n');
   writeFileSync(join(root, 'port/native-roles.json'), json(native));
   const source = join(root, 'source');
   mkdirSync(join(source, 'skills/setup-pstack'), { recursive: true });
@@ -286,9 +285,26 @@ function roleFixture(t, { declared = upstreamRoles, native = bundledNativeRoles,
   const prose = [...covered.map(name => `${name} resolves through native role data.`), ...extraProse].join('\n');
   mkdirSync(join(source, 'skills/how'), { recursive: true });
   writeFileSync(join(source, 'skills/how/SKILL.md'), prose);
+  mkdirSync(join(source, 'skills/poteto-mode'), { recursive: true });
+  const workerProse = 'Synthetic operator rules for role fixture.\n';
+  writeFileSync(join(source, 'skills/poteto-mode/worker.md'), workerProse);
+  mkdirSync(join(source, 'agents'), { recursive: true });
+  const potetoAgent = '---\nname: poteto-agent\n---\nDelegate.\n';
+  const commentSicko = '---\nname: comment-sicko\n---\nReview.\n';
+  writeFileSync(join(source, 'agents/poteto-agent.md'), potetoAgent);
+  writeFileSync(join(source, 'agents/comment-sicko.md'), commentSicko);
+  writeFileSync(join(root, 'port/patches.json'), json({
+    'agents/poteto-agent.md': { sourceHash: sha(Buffer.from(potetoAgent)), template: 'poteto-agent.md' },
+    'agents/comment-sicko.md': { sourceHash: sha(Buffer.from(commentSicko)), template: 'comment-sicko.md' },
+  }));
   const manifest = {
     schema: 1, repository: 'https://example.invalid/source', fullCommit: '0'.repeat(40), subtree: 'pstack', pluginVersion: 'fixture',
-    records: [{ sourcePath: 'skills/how/SKILL.md', sha256: sha(Buffer.from(prose)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'skills/how/SKILL.md', adapterId: 'pi-prose' } }],
+    records: [
+      { sourcePath: 'skills/how/SKILL.md', sha256: sha(Buffer.from(prose)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'skills/how/SKILL.md', adapterId: 'pi-prose' } },
+      { sourcePath: 'skills/poteto-mode/worker.md', sha256: sha(Buffer.from(workerProse)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'skills/poteto-mode/worker.md', adapterId: 'pi-prose' } },
+      { sourcePath: 'agents/poteto-agent.md', sha256: sha(Buffer.from(potetoAgent)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'agents/poteto-agent.md', adapterId: 'poteto-agent' } },
+      { sourcePath: 'agents/comment-sicko.md', sha256: sha(Buffer.from(commentSicko)), gitMode: '100644', disposition: { kind: 'adapt', outputPath: 'agents/comment-sicko.md', adapterId: 'comment-sicko' } },
+    ],
   };
   return { root, source, manifest };
 }
@@ -365,5 +381,59 @@ test('prose must name declared roles and only registered role names', t => {
   for (const prose of ['A native identity may appear as `hardest tasks` line.', 'A settings fragment is the `# defaults: 3` line.']) {
     const { root, source, manifest } = roleFixture(t, { extraProse: [prose] });
     assert.ok(render(root, source, manifest).get('skills/how/SKILL.md'));
+  }
+});
+
+test('worker adaptation updates all six agent embeds together and rejects missing, empty, duplicate, or malformed targets', t => {
+  const root = workspace(t), repo = join(root, 'repo'); mkdirSync(repo);
+  exportSource(root, join(repo, 'pstack')); git(repo, 'init', '-q');
+  const commit = revision(repo);
+  const patchesPath = join(root, 'port/patches.json');
+  const patches = readJSON(patchesPath);
+  patches['skills/poteto-mode/worker.md'].edits.push({ old: 'Open every PR ready for review, never as a draft.', new: 'Open every PR ready for review, never as a draft. UPDATED_WORKER_SENTINEL.' });
+  writeFileSync(patchesPath, json(patches));
+  const proposal = propose(root, { repo, commit });
+  accept(root, { proposal, reviewed: readJSON(join(proposal, 'review.json')).reviewDigest });
+  generate(root);
+  generate(root, { check: true });
+  const workerBytes = readFileSync(join(root, 'generated/skills/poteto-mode/worker.md'));
+  const expectedHash = sha(workerBytes);
+  assert.match(workerBytes.toString('utf8'), /UPDATED_WORKER_SENTINEL/);
+  const index = readJSON(join(root, 'generated/index.json'));
+  const targets = ['poteto-agent', 'comment-sicko', 'pstack-local-explorer', 'pstack-local-worker', 'pstack-explorer', 'pstack-explainer'];
+  for (const name of targets) {
+    const record = index.find(row => row.path === `agents/${name}.md`);
+    assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: expectedHash }, name);
+    assert.ok(readFileSync(join(root, 'generated/agents', `${name}.md`)).includes(workerBytes), name);
+  }
+
+  const missingWorker = roleFixture(t);
+  missingWorker.manifest.records = missingWorker.manifest.records.filter(r => r.sourcePath !== 'skills/poteto-mode/worker.md');
+  assert.throws(() => render(missingWorker.root, missingWorker.source, missingWorker.manifest), /Missing or empty generated skills\/poteto-mode\/worker\.md/);
+
+  for (const emptyWorkerContent of ['', '   \n\t  ', '---\nname: worker\n---\n   \n']) {
+    const emptyWorker = roleFixture(t);
+    writeFileSync(join(emptyWorker.source, 'skills/poteto-mode/worker.md'), emptyWorkerContent);
+    assert.throws(() => render(emptyWorker.root, emptyWorker.source, emptyWorker.manifest), /Missing or empty generated skills\/poteto-mode\/worker\.md/);
+  }
+
+  const missingTarget = roleFixture(t);
+  missingTarget.manifest.records = missingTarget.manifest.records.filter(r => r.sourcePath !== 'agents/comment-sicko.md');
+  const missingTargetPatches = readJSON(join(missingTarget.root, 'port/patches.json'));
+  delete missingTargetPatches['agents/comment-sicko.md'];
+  writeFileSync(join(missingTarget.root, 'port/patches.json'), json(missingTargetPatches));
+  assert.throws(() => render(missingTarget.root, missingTarget.source, missingTarget.manifest), /Missing packaged agent target: agents\/comment-sicko\.md/);
+
+  const duplicateMarker = roleFixture(t);
+  const tplPath = join(duplicateMarker.root, 'port/templates/pstack-local-explorer.md');
+  writeFileSync(tplPath, readFileSync(tplPath, 'utf8') + '\n<pi-mstack-worker sha256="stale">\n');
+  assert.throws(() => render(duplicateMarker.root, duplicateMarker.source, duplicateMarker.manifest), /Existing worker embedding marker/);
+
+  for (const targetName of ['pstack-local-explorer', 'poteto-agent', 'comment-sicko']) {
+    for (const badBody of ['No frontmatter at all.\n', `---\nname: ${targetName}\n---\n   \n`]) {
+      const malformed = roleFixture(t);
+      writeFileSync(join(malformed.root, 'port/templates', `${targetName}.md`), badBody);
+      assert.throws(() => render(malformed.root, malformed.source, malformed.manifest), new RegExp(`Malformed packaged agent target: agents/${targetName}\\.md`));
+    }
   }
 });

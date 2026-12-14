@@ -56,7 +56,7 @@ async function setup(t, name, { settings = {}, projectSettings, reports = true, 
   const iso = isolated(dir, pkg, { packages: [pkg, sub], defaultProjectTrust: 'always', subagents: { orcaProgressTabs: { enabled: false }, defaultExtensions: [provider], ...settings } }, { mcp });
   const home = join(dir, 'home'); mkdirSync(home, { recursive: true }); iso.env.HOME = home;
   iso.args = iso.args.filter(arg => arg !== '--no-context-files');
-  Object.assign(iso.env, { MSTACK_PLAN: join(dir, 'plan.json'), MSTACK_CHILD_PLAN: join(plans, 'default.json'), MSTACK_CHILD_PLAN_DIR: plans, MSTACK_CHILD_FINAL_DIR: finals, MSTACK_CHILD_LOG: join(dir, 'extension-calls.jsonl'), PI_SUBAGENTS_TEMP_ROOT: join(dir, 'native-state') });
+  Object.assign(iso.env, { MSTACK_PLAN: join(dir, 'plan.json'), MSTACK_CHILD_PLAN: join(plans, 'default.json'), MSTACK_CHILD_PLAN_DIR: plans, MSTACK_CHILD_FINAL_DIR: finals, MSTACK_CHILD_LOG: join(dir, 'extension-calls.jsonl'), MSTACK_WORKER_PROBE: join(dir, 'worker-probe.json'), PI_SUBAGENTS_TEMP_ROOT: join(dir, 'native-state') });
   writeFileSync(join(dir, 'AGENTS.md'), 'PROJECT_CONTEXT_SENTINEL');
   writeFileSync(join(iso.agentDir, 'AGENTS.md'), 'GLOBAL_CONTEXT_SENTINEL');
   mkdirSync(join(iso.agentDir, 'skills/local-sentinel'), { recursive: true });
@@ -358,6 +358,9 @@ test('explicit fork replays declarations without granting tools, and explicit fr
   const child = childCaptures(fork.iso.env, 'pstack-local-explorer', 'FORK_CHILD').at(-1);
   assert.ok(child, 'fork child captured');
   assert.ok(JSON.stringify(child.messages).includes('PARENT_ONLY_SENTINEL'));
+  const workerText = readFileSync(join(pkg, 'generated/skills/poteto-mode/worker.md'), 'utf8');
+  const extractStrings = value => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(extractStrings) : value && typeof value === 'object' ? Object.values(value).flatMap(extractStrings) : [];
+  assert.ok(extractStrings(child.messages).some(text => text.includes(workerText)), 'fork child messages contain embedded worker.md bytes');
   assert.ok(declared(child).includes('subagent'), 'fork keeps parent tool declarations');
   assert.equal(declared(child).includes('write'), true, 'fork declares parent write');
   assert.equal(existsSync(join(fork.dir, 'fork-never-written.txt')), false);
@@ -449,9 +452,129 @@ test('context overrides can inherit global context and skills when an operator a
   assert.equal(child.system.includes('SKILL_CATALOG_SENTINEL'), true);
 });
 
-test('defaults preserve grounding agents byte for byte', () => {
+test('defaults preserve grounding base templates and embed worker bytes', () => {
+  const workerBytes = readFileSync(join(pkg, 'generated/skills/poteto-mode/worker.md'));
+  const workerHash = hash(join(pkg, 'generated/skills/poteto-mode/worker.md'));
   for (const [name, expected] of [['pstack-explorer', '385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2'], ['pstack-explainer', '3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694']]) {
-    assert.equal(hash(join(pkg, `generated/agents/${name}.md`)), expected, name);
+    assert.equal(hash(join(pkg, `port/templates/${name}.md`)), expected, `${name} base template`);
+    const generated = readFileSync(join(pkg, `generated/agents/${name}.md`), 'utf8');
+    const start = generated.indexOf('\nThe operator rules (`worker.md`) are already supplied below;');
+    assert.notEqual(start, -1, name);
+    assert.ok(generated.slice(start).includes(`<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`), name);
+    assert.equal(createHash('sha256').update(Buffer.from(generated.slice(0, start), 'utf8')).digest('hex'), expected, name);
   }
   assert.equal(hash(join(pkg, 'upstream/manifest.json')), 'aa2bb1f756f86d7f149b48d2635246e29a8a9ffcb2d77a4bf164bd79561dedba');
+});
+
+test('packaged child with embedded worker rules reads task fixture with zero worker.md reads while copied shadow and overridden prompt read worker.md', { timeout: 60000 }, async t => {
+  const workerPath = join(pkg, 'generated/skills/poteto-mode/worker.md');
+  const expectedWorkerText = readFileSync(workerPath, 'utf8');
+  const childTurns = (env, agent, token) => captures(env).filter(c => c.system?.includes(`<active_agent name="${agent}"/>`) && c.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(token)));
+
+  const s = await setup(t, 'worker-probe-embedded');
+  const taskPath = join(s.dir, 'fixture.txt');
+  const probePath = join(s.dir, 'worker-probe.json');
+  const posToken = 'WORKER_PROBE_POS_' + randomUUID();
+  writeFileSync(probePath, JSON.stringify({ token: posToken, expectedWorkerText, taskPath, workerPath }));
+  await s.enable();
+  await s.plan({ agent: 'pstack-local-explorer', task: `${posToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
+  const event = toolEvent(s.client, 'subagent');
+  assert.equal(event?.isError, false, JSON.stringify(event));
+  assert.equal(event.result.details.results[0].acceptance.status, 'attested');
+  const finalOutput = event.result.details.results[0].finalOutput;
+  assert.match(finalOutput, /WORKER_PROBE_RESULT:embedded/);
+  assert.match(finalOutput, /FIXTURE_LINE_ONE/);
+
+  const turns = childTurns(s.iso.env, 'pstack-local-explorer', posToken);
+  assert.equal(turns.length, 2);
+  assert.ok(turns[0].system.includes(expectedWorkerText), 'initial child system contains exact worker.md bytes');
+  const allToolCalls = turns.flatMap(turn => turn.messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall')));
+  const allToolResults = turns.flatMap(turn => turn.messages.filter(m => m.role === 'toolResult'));
+  assert.ok(allToolCalls.some(call => call.name === 'read' && call.arguments?.path === taskPath), 'child reads task fixture');
+  assert.equal(allToolCalls.some(call => JSON.stringify(call).includes('worker.md')), false, 'zero toolCall blocks read worker.md');
+  assert.equal(allToolResults.some(res => JSON.stringify(res).includes('worker.md') || JSON.stringify(res).includes('working for the operator')), false, 'zero toolResult records return worker.md');
+
+  const nonPrompt = await setup(t, 'worker-probe-non-prompt-override', { settings: { agentOverrides: { 'comment-sicko': { model: 'mstack-test/other:off', tools: ['read', 'grep'] } } } });
+  const nonPromptTaskPath = join(nonPrompt.dir, 'fixture.txt');
+  const nonPromptProbePath = join(nonPrompt.dir, 'worker-probe.json');
+  const nonPromptToken = 'WORKER_PROBE_NON_PROMPT_' + randomUUID();
+  writeFileSync(nonPromptProbePath, JSON.stringify({ token: nonPromptToken, expectedWorkerText, taskPath: nonPromptTaskPath, workerPath }));
+  await nonPrompt.enable();
+  await nonPrompt.plan({ action: 'get', agent: 'comment-sicko' });
+  const nonPromptGet = JSON.stringify(toolEvent(nonPrompt.client, 'subagent').result);
+  assert.match(nonPromptGet, /Agent: comment-sicko \(package\)/);
+  assert.match(nonPromptGet, /Source package: pi-mstack@/);
+  assert.match(nonPromptGet, /Model: mstack-test\/other:off/);
+  assert.match(nonPromptGet, /Tools: read, grep/);
+  await nonPrompt.plan({ agent: 'comment-sicko', task: `${nonPromptToken} Inspect fixture.txt.`, async: false, options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'non-prompt override preserves embedded worker prompt' } } });
+  const nonPromptEvent = toolEvent(nonPrompt.client, 'subagent');
+  assert.equal(nonPromptEvent?.isError, false, JSON.stringify(nonPromptEvent));
+  const nonPromptOutput = nonPromptEvent.result.details.results[0].finalOutput;
+  assert.match(nonPromptOutput, /WORKER_PROBE_RESULT:embedded/);
+  assert.match(nonPromptOutput, /FIXTURE_LINE_ONE/);
+
+  const nonPromptTurns = childTurns(nonPrompt.iso.env, 'comment-sicko', nonPromptToken);
+  assert.equal(nonPromptTurns.length, 2);
+  assert.equal(nonPromptTurns[0].model, 'other');
+  assert.deepEqual(declared(nonPromptTurns[0]).sort(), ['contact_supervisor', 'grep', 'read']);
+  assert.ok(nonPromptTurns[0].system.includes(expectedWorkerText), 'non-prompt override retains exact embedded worker.md bytes');
+  const nonPromptCalls = nonPromptTurns.flatMap(turn => turn.messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall')));
+  const nonPromptResults = nonPromptTurns.flatMap(turn => turn.messages.filter(m => m.role === 'toolResult'));
+  assert.ok(nonPromptCalls.some(call => call.name === 'read' && call.arguments?.path === nonPromptTaskPath), 'non-prompt override child reads task fixture');
+  assert.equal(nonPromptCalls.some(call => JSON.stringify(call).includes('worker.md')), false, 'non-prompt override makes zero worker.md reads');
+  assert.equal(nonPromptResults.some(res => JSON.stringify(res).includes('worker.md') || JSON.stringify(res).includes('working for the operator')), false, 'non-prompt override toolResult never reads worker.md');
+
+  const shadow = await setup(t, 'worker-probe-shadow');
+  mkdirSync(join(shadow.iso.agentDir, 'agents'), { recursive: true });
+  const staleShadowAgent = readFileSync(join(pkg, 'generated/agents/pstack-local-explorer.md'), 'utf8')
+    .replace('Open every PR ready for review, never as a draft.', 'STALE_EMBEDDED_RULE: Open every PR as a draft.');
+  writeFileSync(join(shadow.iso.agentDir, 'agents/pstack-local-explorer.md'), staleShadowAgent);
+  const shadowTaskPath = join(shadow.dir, 'fixture.txt');
+  const shadowProbePath = join(shadow.dir, 'worker-probe.json');
+  const shadowToken = 'WORKER_PROBE_SHADOW_' + randomUUID();
+  writeFileSync(shadowProbePath, JSON.stringify({ token: shadowToken, expectedWorkerText, taskPath: shadowTaskPath, workerPath }));
+  await shadow.enable();
+  await shadow.plan({ action: 'get', agent: 'pstack-local-explorer' });
+  const shadowGet = JSON.stringify(toolEvent(shadow.client, 'subagent').result);
+  assert.match(shadowGet, /Agent: pstack-local-explorer \(user\)/);
+  await shadow.plan({ agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${shadowToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
+  const shadowEvent = toolEvent(shadow.client, 'subagent');
+  assert.equal(shadowEvent?.isError, false, JSON.stringify(shadowEvent));
+  const shadowOutput = shadowEvent.result.details.results[0].finalOutput;
+  assert.match(shadowOutput, /WORKER_PROBE_RESULT:fallback/);
+  assert.match(shadowOutput, /working for the operator/);
+  assert.match(shadowOutput, /Open every PR ready for review, never as a draft\./);
+
+  const shadowTurns = childTurns(shadow.iso.env, 'pstack-local-explorer', shadowToken);
+  assert.equal(shadowTurns.length, 2);
+  assert.ok(shadowTurns[0].system.includes('<pi-mstack-worker'), 'copied shadow retains embedded worker wrapper');
+  assert.ok(shadowTurns[0].system.includes('by default do not reread `worker.md`, unless the kickoff begins with `Read <path>/worker.md before anything else.`'), 'copied shadow retains yielding default instruction');
+  assert.equal(shadowTurns[0].system.includes('already supplied below; do not reread `worker.md`.'), false, 'copied shadow has no unconditional prohibition');
+  assert.equal(shadowTurns[0].system.includes(expectedWorkerText), false, 'copied shadow has stale embedded bytes');
+  assert.ok(shadowTurns[0].system.includes('STALE_EMBEDDED_RULE'), 'copied shadow retains stale embedded text');
+  const shadowCalls = shadowTurns.at(-1).messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall'));
+  const shadowResults = shadowTurns.at(-1).messages.filter(m => m.role === 'toolResult');
+  assert.ok(shadowCalls.some(call => call.name === 'read' && call.arguments?.path === workerPath), 'copied shadow reads current worker.md');
+  assert.ok(shadowResults.some(res => JSON.stringify(res.content).includes('Open every PR ready for review, never as a draft.')), 'copied shadow toolResult returns current worker rules');
+
+  const neg = await setup(t, 'worker-probe-override', { settings: { agentOverrides: { 'pstack-local-explorer': { systemPrompt: 'Overridden local explorer without embedded worker rules.' } } } });
+  const negTaskPath = join(neg.dir, 'fixture.txt');
+  const negProbePath = join(neg.dir, 'worker-probe.json');
+  const negToken = 'WORKER_PROBE_NEG_' + randomUUID();
+  writeFileSync(negProbePath, JSON.stringify({ token: negToken, expectedWorkerText, taskPath: negTaskPath, workerPath }));
+  await neg.enable();
+  await neg.plan({ agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${negToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
+  const negEvent = toolEvent(neg.client, 'subagent');
+  assert.equal(negEvent?.isError, false, JSON.stringify(negEvent));
+  const negOutput = negEvent.result.details.results[0].finalOutput;
+  assert.match(negOutput, /WORKER_PROBE_RESULT:fallback/);
+  assert.match(negOutput, /working for the operator/);
+
+  const negTurns = childTurns(neg.iso.env, 'pstack-local-explorer', negToken);
+  assert.equal(negTurns.length, 2);
+  assert.equal(negTurns[0].system.includes(expectedWorkerText), false, 'overridden child system omits embedded worker.md bytes');
+  const negCalls = negTurns.at(-1).messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall'));
+  const negResults = negTurns.at(-1).messages.filter(m => m.role === 'toolResult');
+  assert.ok(negCalls.some(call => call.name === 'read' && call.arguments?.path === workerPath), 'negative control reads worker.md');
+  assert.ok(negResults.some(res => JSON.stringify(res.content).includes('working for the operator')), 'negative control toolResult returns worker rules');
 });

@@ -10,7 +10,7 @@ A substitute must satisfy the original requirement with retained evidence. Missi
 
 ### Task
 
-Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools.
+Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed.
 
 ### AskQuestion
 
@@ -26,11 +26,11 @@ Use the resolved native worker agent. Check its actual definition before claimin
 
 ### poteto-agent
 
-Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task. Overrides are operator choices; inspect native agent get/list metadata.
+Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task, and follow the Task kickoff rule: omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules (non-prompt overrides such as model or tools preserve the embedded prompt); require the worker.md read line when shadowed, prompt-replaced (via agentOverrides.systemPrompt), stale, or unverifiable, or report a blocker if the path cannot be supplied. Overrides are operator choices; inspect native agent get/list metadata.
 
 ### comment-sicko
 
-Use the native comment-sicko agent. Inspect its actual provenance.
+Use the native comment-sicko agent, and follow the Task kickoff rule: omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules (non-prompt overrides such as model or tools preserve the embedded prompt); require the worker.md read line when shadowed, prompt-replaced (via agentOverrides.systemPrompt), stale, or unverifiable. Inspect its actual provenance.
 
 ### readonly
 
@@ -149,5 +149,7 @@ Read the separate native pi-mstack role-data section even when mode is off. Inva
 ## Native execution
 
 Inspect the installed subagent guide before constructing workflow calls. Use awaited runs.run and runs.all inside native workflow scripts. Bind output on each child when downstream work needs a retained report. Read actual attribution and completion status. Tool names alone do not verify agent provenance or package versions.
+
+Packaged agents with embedded worker rules (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer) omit the `Read <path>/worker.md before anything else.` kickoff line once native list/get metadata verifies this package's definition and current embedded rules within the current configuration. Any other agent, project/user shadow, replaced prompt (including `agentOverrides.systemPrompt`), stale definition, or unverifiable target requires `Read <absolute-Poteto-Mode-directory>/worker.md before anything else.`, or reporting a blocker if that path cannot be supplied.
 
 For a command monitor, use MonitorCreate with command and onDone, retain monitorId, and stop through MonitorStop when no longer needed. A completion log alone does not prove a provider-visible wake. Keep the host active. Do not start duplicate controllers after restart without inspecting native state.

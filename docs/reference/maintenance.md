@@ -37,3 +37,18 @@ Upstream declarations and retained native identities must be disjoint and togeth
 `.mstack-pending` contains `{ "reviewed": "DIGEST" }`. It does not contain a proposal path. A pending journal blocks generation. Failed writes can leave `.mstack-source-*` or `.mstack-generated-*` stages and backups. No age-based cleanup removes these artifacts.
 
 The [maintenance guide](../maintenance.md) describes migration, recovery, and explicit manual retention decisions.
+
+## Generated index worker provenance
+
+The six packaged agent entries in `generated/index.json` (`agents/poteto-agent.md`, `agents/comment-sicko.md`, `agents/pstack-local-explorer.md`, `agents/pstack-local-worker.md`, `agents/pstack-explorer.md`, and `agents/pstack-explainer.md`) carry an optional `embeddedWorker` field:
+
+```json
+{
+  "embeddedWorker": {
+    "path": "skills/poteto-mode/worker.md",
+    "sha256": "<64 lowercase hex digits>"
+  }
+}
+```
+
+The entry's `sha256` covers the complete generated agent file including its embedded section, `sourceHash` preserves the original upstream record or local template hash, and `embeddedWorker.sha256` equals the standalone `skills/poteto-mode/worker.md` index hash.
