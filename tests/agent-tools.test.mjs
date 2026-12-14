@@ -45,7 +45,7 @@ test('parses all six shipped packaged agent declarations and verifies their exte
   assert.deepEqual(packagedAgentDirectories(repoRoot).directories, [agentsDir]);
 });
 
-test('supports pi-subagents CSV, quoted CSV, YAML block lists, JSON arrays, deduplication, case sensitivity, and excludeTools', () => {
+test('supports pi-subagents CSV, quoted CSV, YAML block lists, deduplication, case sensitivity, and excludeTools', () => {
   const quotedCsv = parseAgentDeclaration(
     '/tmp/quoted.md',
     '---\nname: quoted-csv\ntools: "read", "bash", "read", "Read"\nexcludeTools: "bash"\n---\nbody\n',
@@ -65,15 +65,25 @@ test('supports pi-subagents CSV, quoted CSV, YAML block lists, JSON arrays, dedu
   );
   assert.deepEqual(blockList.tools, ['read', 'edit']);
 
-  const jsonArray = parseAgentDeclaration(
-    '/tmp/json.md',
-    '---\nname: json-array\ntools: ["read", "ls", "read"]\n---\n',
-  );
-  assert.deepEqual(jsonArray.tools, ['read', 'ls']);
-
   const omitted = parseAgentDeclaration('/tmp/omitted.md', '---\nname: omitted-tools\ndescription: x\n---\n');
   assert.deepEqual(omitted.tools, []);
   assert.equal(omitted.toolsDeclared, false);
+});
+
+test('rejects bracketed array syntax unsupported by pi-subagents frontmatter', () => {
+  for (const bracketTools of [
+    '---\nname: bracket-unquoted\ntools: [read, bash]\n---\n',
+    '---\nname: bracket-json\ntools: ["read", "ls", "read"]\n---\n',
+    '---\nname: bracket-exclude\ntools: read, fixture_missing\nexcludeTools: [fixture_missing]\n---\n',
+  ]) {
+    assert.throws(() => parseAgentDeclaration('/tmp/bracket.md', bracketTools), error => error.reason === 'tools');
+  }
+  for (const bracketExtensions of [
+    '---\nname: bracket-ext\nextensions: [./local.ts]\n---\n',
+    '---\nname: bracket-sub-ext\nsubagentOnlyExtensions: [./local.ts]\n---\n',
+  ]) {
+    assert.throws(() => parseAgentDeclaration('/tmp/bracket-ext.md', bracketExtensions), error => error.reason === 'frontmatter');
+  }
 });
 
 test('rejects malformed frontmatter and malformed tool metadata independently', () => {
@@ -139,37 +149,53 @@ test('classifies unresolved, inactive, hidden, nonliteral unverified, contact_su
   assert.match(text, /Child tools, overrides and launch eligibility are unverified\./);
 });
 
-test('enforces manifest containment, skips chain files, and rejects unreadable or nonregular inventory entries', t => {
+test('traverses eligible subdirectories, enforces containment, skips symlinks/chains/pruned dirs, and isolates invalid paths', t => {
   const dir = mkdtempSync(join(tmpdir(), 'mstack-agent-inv-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const outside = join(dir, 'outside');
   const pkgRoot = join(dir, 'pkg');
   const agentsDir = join(pkgRoot, 'agents');
+  const teamDir = join(agentsDir, 'team');
+  const prunedNodeModules = join(agentsDir, 'node_modules', 'ignored-pkg');
+  const prunedGit = join(agentsDir, '.git');
+  const emptySubdir = join(agentsDir, 'empty-subdir');
   mkdirSync(outside, { recursive: true });
-  mkdirSync(agentsDir, { recursive: true });
+  mkdirSync(teamDir, { recursive: true });
+  mkdirSync(prunedNodeModules, { recursive: true });
+  mkdirSync(prunedGit, { recursive: true });
+  mkdirSync(emptySubdir, { recursive: true });
+
   writeFileSync(join(outside, 'secret.md'), '---\nname: secret\ntools: read\n---\n');
   symlinkSync(outside, join(pkgRoot, 'escaped'));
   writeFileSync(
     join(pkgRoot, 'package.json'),
-    JSON.stringify({ pi: { subagents: { agents: ['./agents', './escaped', '../outside', './missing-dir'] } } }),
+    JSON.stringify({ pi: { subagents: { agents: ['./agents', './agents\u0000bad', './escaped', '../outside', './missing-dir'] } } }),
   );
   writeFileSync(join(agentsDir, 'good.md'), '---\nname: good\ntools: read\n---\n');
+  writeFileSync(join(teamDir, 'reviewer.md'), '---\nname: reviewer\ntools: read, fixture_missing\n---\n');
+  writeFileSync(join(teamDir, 'nested.chain.md'), '---\nname: nested-chain\ntools: fixture_missing\n---\n');
   writeFileSync(join(agentsDir, 'sample.chain.md'), '---\nname: chain\n---\n');
+  writeFileSync(join(prunedNodeModules, 'ignored.md'), '---\nname: ignored-nm\ntools: fixture_missing\n---\n');
+  writeFileSync(join(prunedGit, 'ignored.md'), '---\nname: ignored-git\ntools: fixture_missing\n---\n');
+  symlinkSync(outside, join(agentsDir, 'linked-dir'));
   symlinkSync(join(outside, 'secret.md'), join(agentsDir, 'linked.md'));
-  mkdirSync(join(agentsDir, 'subdir.md'));
   writeFileSync(join(agentsDir, 'bad-frontmatter.md'), 'not yaml');
   writeFileSync(join(agentsDir, 'bad-tools.md'), '---\nname: bad-tools\ntools: 42\n---\n');
+  writeFileSync(join(agentsDir, 'nul-ext.md'), '---\nname: nul-ext\ntools: read\nsubagentOnlyExtensions: ./bad\u0000ext.ts\n---\n');
 
   const results = inspectPackageAgents(pkgRoot, new Set(['read']), new Set(['read']));
   const unavailable = results.filter(item => item.kind === 'unavailable');
   const checked = results.filter(item => item.kind === 'checked');
-  assert.equal(checked.length, 1);
-  assert.equal(checked[0].agent.name, 'good');
-  assert.equal(unavailable.filter(item => item.reason === 'inventory').length, 3);
-  assert.equal(unavailable.filter(item => item.reason === 'read').length, 2);
+  assert.deepEqual(checked.map(item => item.agent.name).sort(), ['good', 'nul-ext', 'reviewer']);
+  const reviewer = checked.find(item => item.agent.name === 'reviewer');
+  assert.deepEqual(reviewer.unresolved, ['fixture_missing']);
+  const nulExt = checked.find(item => item.agent.name === 'nul-ext');
+  assert.deepEqual(nulExt.missingExtensions, ['./bad\u0000ext.ts']);
+  assert.equal(unavailable.filter(item => item.reason === 'inventory').length, 4);
+  assert.equal(unavailable.filter(item => item.reason === 'read').length, 1);
   assert.equal(unavailable.filter(item => item.reason === 'frontmatter').length, 1);
   assert.equal(unavailable.filter(item => item.reason === 'tools').length, 1);
-  assert.equal(results.some(item => item.kind === 'checked' && item.agent.name === 'chain'), false);
+  assert.equal(results.some(item => item.kind === 'checked' && ['chain', 'nested-chain', 'secret', 'ignored-nm', 'ignored-git'].includes(item.agent.name)), false);
 
   const emptyDir = join(dir, 'empty-agents');
   mkdirSync(emptyDir);

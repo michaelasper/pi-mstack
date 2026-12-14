@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export type AgentDeclaration = {
   file: string;
@@ -37,62 +37,11 @@ class AgentParseError extends Error {
   }
 }
 
-const NAME_LIST_KEYS = new Set(['tools', 'excludeTools', 'extensions', 'subagentOnlyExtensions']);
 const NON_TOOL_SCALARS = new Set(['true', 'false', 'null']);
+const PRUNED_DISCOVERY_DIRS = new Set(['.git', 'node_modules', '.pi', 'sync-backups']);
 
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function foldBlock(block: string): string {
-  let folded = '';
-  let hasContent = false;
-  let previousIndented = false;
-  let blankLines = 0;
-  for (const line of block.split('\n')) {
-    const current = line.trimEnd();
-    if (current.trim() === '') {
-      if (hasContent) blankLines++;
-      continue;
-    }
-    const indented = current.length > current.trimStart().length;
-    if (hasContent) {
-      if (blankLines > 0) folded += '\n'.repeat(blankLines + (previousIndented || indented ? 1 : 0));
-      else folded += previousIndented || indented ? '\n' : ' ';
-    }
-    folded += current;
-    hasContent = true;
-    previousIndented = indented;
-    blankLines = 0;
-  }
-  return folded.trim();
-}
-
-function flushBlockLines(blockLines: string[], folded: boolean, literal: boolean): string {
-  let lines = blockLines;
-  if (!folded && !literal) {
-    let lastNonBlank = -1;
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].trim() !== '') {
-        lastNonBlank = i;
-        break;
-      }
-    }
-    const end = lines.indexOf('', lastNonBlank + 1);
-    const firstNonEmpty = lines.findIndex(line => line !== '');
-    lines = firstNonEmpty < 0 ? [] : lines.slice(firstNonEmpty, end < 0 ? lines.length : end);
-  }
-  const rawBlock = lines.join('\n');
-  const leading = rawBlock.match(/^[ \t]+(?=\S)/m)?.[0] ?? '';
-  const stripped = leading
-    ? rawBlock.replace(new RegExp(`^${escapeRegex(leading)}`, 'gm'), '').replace(/^\n/, '')
-    : rawBlock;
-  return folded ? foldBlock(stripped) : stripped;
-}
-
-function parseFrontmatterBlock(markdown: string): Record<string, string> {
-  const normalized = markdown.replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n');
+function parseFrontmatterFields(markdown: string): Record<string, string> {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   if (!/^---[ \t]*$/.test(lines[0] ?? '')) {
     throw new AgentParseError('frontmatter', 'Missing opening frontmatter delimiter');
   }
@@ -100,69 +49,79 @@ function parseFrontmatterBlock(markdown: string): Record<string, string> {
   if (closeIndex < 0) {
     throw new AgentParseError('frontmatter', 'Unclosed frontmatter');
   }
-  const frontmatter: Record<string, string> = {};
-  let currentKey: string | null = null;
-  let currentBlockLines: string[] | null = null;
-  let currentIndent: number | null = null;
-  let currentFolded = false;
-  let currentLiteral = false;
+  const fields: Record<string, string> = {};
+  let pendingKey: string | null = null;
+  let pendingIndent = 0;
+  let pendingScalarBlock = false;
+  let pendingLines: string[] = [];
+
+  const flushPending = () => {
+    if (pendingKey === null) return;
+    fields[pendingKey] = pendingLines.join('\n');
+    pendingKey = null;
+    pendingIndent = 0;
+    pendingScalarBlock = false;
+    pendingLines = [];
+  };
+
   for (const line of lines.slice(1, closeIndex)) {
     const indent = line.search(/\S|$/);
     const trimmed = line.trim();
-    if (trimmed.startsWith('#') && !currentFolded && !currentLiteral) continue;
-    if (
-      currentKey !== null &&
-      currentBlockLines !== null &&
-      (indent > (currentIndent ?? 0) || trimmed === '' || (indent === (currentIndent ?? 0) && /^-(?:\s|$)/.test(trimmed)))
-    ) {
-      currentBlockLines.push(line);
-      continue;
+
+    if (pendingKey !== null) {
+      if (trimmed === '') {
+        if (pendingScalarBlock) pendingLines.push('');
+        continue;
+      }
+      if (!pendingScalarBlock && trimmed.startsWith('#')) {
+        continue;
+      }
+      if (indent > pendingIndent || (!pendingScalarBlock && indent === pendingIndent && /^-(?:\s|$)/.test(trimmed))) {
+        pendingLines.push(line);
+        continue;
+      }
+      flushPending();
     }
-    if (currentKey !== null && currentBlockLines !== null) {
-      frontmatter[currentKey] = flushBlockLines(currentBlockLines, currentFolded, currentLiteral);
-      currentKey = null;
-      currentBlockLines = null;
-      currentIndent = null;
-      currentFolded = false;
-      currentLiteral = false;
-    }
-    if (trimmed === '') continue;
-    const match = line.match(/^([\w-]+):\s*(.*)$/);
+
+    if (trimmed === '' || trimmed.startsWith('#')) continue;
+
+    const match = line.match(/^([\w-]+):[ \t]*(.*)$/);
     if (!match) {
       throw new AgentParseError('frontmatter', 'Malformed frontmatter line');
     }
     const [, key, rawTail] = match;
     const rawValue = rawTail.trim();
-    const quote = rawValue[0];
-    const isNameList = NAME_LIST_KEYS.has(key);
-    const quotedList =
-      isNameList &&
-      (quote === '"' || quote === "'") &&
-      (rawValue.includes(`${quote},`) || rawValue.includes(`, ${quote}`));
-    const isQuoted = !quotedList && (quote === '"' || quote === "'") && rawValue.length >= 2 && rawValue.endsWith(quote);
-    const value = isQuoted ? rawValue.slice(1, -1) : rawValue;
-    const isFolded = !isQuoted && (rawValue === '>' || rawValue === '>-');
-    const isLiteral = !isQuoted && (rawValue === '|' || rawValue === '|-');
-    if (key === 'name' && value === '' && !isFolded && !isLiteral) {
-      throw new AgentParseError('frontmatter', 'Agent name must be a non-empty scalar string');
+    const isScalarBlock = rawValue === '|' || rawValue === '|-' || rawValue === '>' || rawValue === '>-';
+
+    if (key === 'name') {
+      if (!rawValue || isScalarBlock) {
+        throw new AgentParseError('frontmatter', 'Agent name must be a single-line non-empty scalar string');
+      }
+      if (rawValue.startsWith('"') || rawValue.startsWith("'")) {
+        if (rawValue.length < 2 || rawValue.at(-1) !== rawValue[0]) {
+          throw new AgentParseError('frontmatter', 'Unmatched quote in agent name');
+        }
+        fields.name = rawValue.slice(1, -1);
+      } else {
+        fields.name = rawValue;
+      }
+      continue;
     }
-    if (value === '' || isFolded || isLiteral) {
-      currentKey = key;
-      currentBlockLines = [];
-      currentIndent = indent;
-      currentFolded = isFolded;
-      currentLiteral = isLiteral;
+
+    if (rawValue === '' || isScalarBlock) {
+      pendingKey = key;
+      pendingIndent = indent;
+      pendingScalarBlock = isScalarBlock;
+      pendingLines = [];
     } else {
-      frontmatter[key] = value;
+      fields[key] = rawValue;
     }
   }
-  if (currentKey !== null && currentBlockLines !== null) {
-    frontmatter[currentKey] = flushBlockLines(currentBlockLines, currentFolded, currentLiteral);
-  }
-  return frontmatter;
+  flushPending();
+  return fields;
 }
 
-function unquoteEntry(entry: string, reason: 'frontmatter' | 'tools'): string {
+function unquoteListItem(entry: string, reason: 'frontmatter' | 'tools'): string {
   const quote = entry[0];
   if (quote === '"' || quote === "'") {
     if (entry.length < 2 || !entry.endsWith(quote)) {
@@ -172,6 +131,9 @@ function unquoteEntry(entry: string, reason: 'frontmatter' | 'tools'): string {
   }
   if (entry.endsWith('"') || entry.endsWith("'")) {
     throw new AgentParseError(reason, 'Unmatched quote in list');
+  }
+  if (entry.startsWith('[') || entry.endsWith(']') || entry.startsWith('{') || entry.endsWith('}')) {
+    throw new AgentParseError(reason, 'Unsupported bracketed or braced syntax in list');
   }
   if (NON_TOOL_SCALARS.has(entry) || /^\d+$/.test(entry)) {
     throw new AgentParseError(reason, 'Invalid scalar in list');
@@ -187,46 +149,23 @@ function parseNameList(raw: string | undefined, reason: 'frontmatter' | 'tools')
     throw new AgentParseError(reason, 'Expected list, got object');
   }
   if (trimmed.startsWith('[')) {
-    if (!trimmed.endsWith(']')) {
-      throw new AgentParseError(reason, 'Unclosed array in list');
-    }
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (!Array.isArray(parsed)) throw new AgentParseError(reason, 'Expected array in list');
-      const items: string[] = [];
-      for (const item of parsed) {
-        if (typeof item !== 'string' || !item.trim()) {
-          throw new AgentParseError(reason, 'Invalid list item');
-        }
-        items.push(item.trim());
-      }
-      return items;
-    } catch (error) {
-      if (error instanceof AgentParseError) throw error;
-      const inner = trimmed.slice(1, -1).trim();
-      if (!inner) return [];
-      if (inner.includes('[') || inner.includes('{')) {
-        throw new AgentParseError(reason, 'Malformed array in list');
-      }
-      return inner
-        .split(',')
-        .map(part => part.trim())
-        .filter(Boolean)
-        .map(part => unquoteEntry(part, reason));
-    }
+    throw new AgentParseError(reason, 'Bracketed array syntax is unsupported in pi-subagents frontmatter');
   }
   const items: string[] = [];
   for (const rawLine of raw.split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
-    const listMatch = line.match(/^-\s+(.+)$/);
     let segment: string;
+    const listMatch = line.match(/^-\s+(.+)$/);
     if (listMatch) {
-      const content = listMatch[1];
-      segment = /^["']/.test(content) ? content : content.replace(/(?:^|\s)#.*$/, '');
+      const content = listMatch[1].trim();
+      if (content.startsWith('[') || content.startsWith('{')) {
+        throw new AgentParseError(reason, 'Nested collection inside list is unsupported');
+      }
+      segment = /^["']/.test(content) ? content : content.replace(/(?:^|\s)#.*$/, '').trim();
     } else if (/^-$/.test(line)) {
       throw new AgentParseError(reason, 'Empty list item');
-    } else if (/^[\w-]+:\s/.test(line) || /^[\w-]+:$/.test(line)) {
+    } else if (/^[\w-]+:(?:\s|$)/.test(line)) {
       throw new AgentParseError(reason, 'Unexpected mapping inside list');
     } else {
       segment = line;
@@ -234,7 +173,7 @@ function parseNameList(raw: string | undefined, reason: 'frontmatter' | 'tools')
     for (const part of segment.split(',')) {
       const candidate = part.trim();
       if (!candidate) continue;
-      const value = unquoteEntry(candidate, reason);
+      const value = unquoteListItem(candidate, reason);
       if (value) items.push(value);
     }
   }
@@ -253,7 +192,7 @@ function dedupePreserveOrder(items: readonly string[]): string[] {
 }
 
 export function parseAgentDeclaration(file: string, markdown: string): AgentDeclaration {
-  const frontmatter = parseFrontmatterBlock(markdown);
+  const frontmatter = parseFrontmatterFields(markdown);
   const name = typeof frontmatter.name === 'string' ? frontmatter.name.trim() : '';
   if (!name || name.includes('\n')) {
     throw new AgentParseError('frontmatter', 'Agent frontmatter requires a single-line non-empty name');
@@ -330,13 +269,24 @@ export function checkAgentTools(
     if (tool === 'contact_supervisor' && supervisorExempt) continue;
     unresolved.push(tool);
   }
-  const exists =
-    options?.checkExtensionExists ??
-    ((agentFile: string, entry: string) =>
-      statSync(resolve(dirname(agentFile), entry), { throwIfNoEntry: false })?.isFile() === true);
+  const defaultExists = (agentFile: string, entry: string) => {
+    if (!entry || entry.includes('\0')) return false;
+    try {
+      return statSync(resolve(dirname(agentFile), entry), { throwIfNoEntry: false })?.isFile() === true;
+    } catch {
+      return false;
+    }
+  };
+  const exists = options?.checkExtensionExists ?? defaultExists;
   for (const ext of agent.extensions) {
     if (isPathExtension(ext)) {
-      if (!exists(agent.file, ext)) missingExtensions.push(ext);
+      let present = false;
+      try {
+        present = exists(agent.file, ext);
+      } catch {
+        present = false;
+      }
+      if (!present) missingExtensions.push(ext);
     } else {
       unverified.push(ext);
     }
@@ -373,18 +323,18 @@ export function packagedAgentDirectories(root: string): { directories: string[];
   const unavailable: AgentToolCheck[] = [];
   const seen = new Set<string>();
   for (const entry of manifestEntries) {
-    if (typeof entry !== 'string' || !entry.trim()) {
+    if (typeof entry !== 'string' || !entry.trim() || entry.includes('\0')) {
       unavailable.push({ kind: 'unavailable', file: String(entry), reason: 'inventory' });
-      continue;
-    }
-    const candidate = resolve(realRoot, entry);
-    const stats = statSync(candidate, { throwIfNoEntry: false });
-    if (!stats?.isDirectory()) {
-      unavailable.push({ kind: 'unavailable', file: entry, reason: 'inventory' });
       continue;
     }
     let realDir: string;
     try {
+      const candidate = resolve(realRoot, entry);
+      const stats = statSync(candidate, { throwIfNoEntry: false });
+      if (!stats?.isDirectory()) {
+        unavailable.push({ kind: 'unavailable', file: entry, reason: 'inventory' });
+        continue;
+      }
       realDir = realpathSync(candidate);
     } catch {
       unavailable.push({ kind: 'unavailable', file: entry, reason: 'inventory' });
@@ -403,6 +353,38 @@ export function packagedAgentDirectories(root: string): { directories: string[];
   return { directories, unavailable };
 }
 
+function isDirectorySafe(targetPath: string): boolean {
+  try {
+    return statSync(targetPath, { throwIfNoEntry: false })?.isDirectory() === true;
+  } catch {
+    return false;
+  }
+}
+
+function existsSafe(targetPath: string): boolean {
+  try {
+    return statSync(targetPath, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+function shouldPruneDiscoverySubdir(dirPath: string, name: string): boolean {
+  if (PRUNED_DISCOVERY_DIRS.has(name)) return true;
+  if (existsSafe(join(dirPath, '.git'))) return true;
+  return isDirectorySafe(join(dirPath, '.pi')) || isDirectorySafe(join(dirPath, '.agents'));
+}
+
+function isLegacyAgentSkillPath(rootDir: string, filePath: string): boolean {
+  const parts = relative(rootDir, filePath)
+    .split(sep)
+    .map(part => part.toLowerCase());
+  if (basename(rootDir).toLowerCase() === '.agents') {
+    parts.unshift('.agents');
+  }
+  return parts.some((part, index) => part === '.agents' && parts[index + 1] === 'skills');
+}
+
 export function inspectPackagedAgents(
   directory: string | readonly string[],
   registered: ReadonlySet<string> | readonly ToolSnapshot[],
@@ -411,42 +393,98 @@ export function inspectPackagedAgents(
   const directories = typeof directory === 'string' ? [directory] : directory;
   const results: AgentToolCheck[] = [];
   for (const dir of directories) {
-    let entries;
+    if (!dir || dir.includes('\0')) {
+      results.push({ kind: 'unavailable', file: String(dir), reason: 'inventory' });
+      continue;
+    }
+    let realRoot: string;
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      const stats = statSync(dir, { throwIfNoEntry: false });
+      if (!stats?.isDirectory()) {
+        results.push({ kind: 'unavailable', file: dir, reason: 'inventory' });
+        continue;
+      }
+      realRoot = realpathSync(dir);
     } catch {
       results.push({ kind: 'unavailable', file: dir, reason: 'inventory' });
       continue;
     }
-    const agentFiles = entries
-      .filter(entry => entry.name.endsWith('.md') && !entry.name.endsWith('.chain.md'))
-      .sort((a, b) => a.name.localeCompare(b.name, 'en'));
-    if (agentFiles.length === 0) {
-      results.push({ kind: 'unavailable', file: dir, reason: 'inventory' });
-      continue;
-    }
-    for (const entry of agentFiles) {
-      const filePath = join(dir, entry.name);
-      if (entry.isSymbolicLink() || !entry.isFile()) {
-        results.push({ kind: 'unavailable', file: filePath, reason: 'read' });
-        continue;
-      }
-      let markdown: string;
+
+    const visitedDirs = new Set<string>([realRoot]);
+    let foundCandidate = false;
+
+    const visit = (currentDir: string) => {
+      let entries;
       try {
-        markdown = readFileSync(filePath, 'utf8');
+        entries = readdirSync(currentDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'));
       } catch {
-        results.push({ kind: 'unavailable', file: filePath, reason: 'read' });
-        continue;
+        foundCandidate = true;
+        results.push({ kind: 'unavailable', file: currentDir, reason: 'inventory' });
+        return;
       }
-      let declaration: AgentDeclaration;
-      try {
-        declaration = parseAgentDeclaration(filePath, markdown);
-      } catch (error) {
-        const reason = error instanceof AgentParseError ? error.reason : 'frontmatter';
-        results.push({ kind: 'unavailable', file: filePath, reason });
-        continue;
+      for (const entry of entries) {
+        const filePath = join(currentDir, entry.name);
+        if (entry.isSymbolicLink()) {
+          if (entry.name.endsWith('.md') && !entry.name.endsWith('.chain.md') && !isLegacyAgentSkillPath(dir, filePath)) {
+            foundCandidate = true;
+            results.push({ kind: 'unavailable', file: filePath, reason: 'read' });
+          }
+          continue;
+        }
+        if (entry.isDirectory()) {
+          if (shouldPruneDiscoverySubdir(filePath, entry.name)) continue;
+          let realSub: string;
+          try {
+            realSub = realpathSync(filePath);
+          } catch {
+            foundCandidate = true;
+            results.push({ kind: 'unavailable', file: filePath, reason: 'inventory' });
+            continue;
+          }
+          const rel = relative(realRoot, realSub);
+          if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+            foundCandidate = true;
+            results.push({ kind: 'unavailable', file: filePath, reason: 'inventory' });
+            continue;
+          }
+          if (visitedDirs.has(realSub)) continue;
+          visitedDirs.add(realSub);
+          visit(filePath);
+          continue;
+        }
+        if (!entry.name.endsWith('.md') || entry.name.endsWith('.chain.md')) continue;
+        if (isLegacyAgentSkillPath(dir, filePath)) continue;
+        foundCandidate = true;
+        if (!entry.isFile()) {
+          results.push({ kind: 'unavailable', file: filePath, reason: 'read' });
+          continue;
+        }
+        let markdown: string;
+        try {
+          markdown = readFileSync(filePath, 'utf8');
+        } catch {
+          results.push({ kind: 'unavailable', file: filePath, reason: 'read' });
+          continue;
+        }
+        let declaration: AgentDeclaration;
+        try {
+          declaration = parseAgentDeclaration(filePath, markdown);
+        } catch (error) {
+          const reason = error instanceof AgentParseError ? error.reason : 'frontmatter';
+          results.push({ kind: 'unavailable', file: filePath, reason });
+          continue;
+        }
+        try {
+          results.push(checkAgentTools(declaration, registered, active));
+        } catch {
+          results.push({ kind: 'unavailable', file: filePath, reason: 'tools' });
+        }
       }
-      results.push(checkAgentTools(declaration, registered, active));
+    };
+
+    visit(dir);
+    if (!foundCandidate) {
+      results.push({ kind: 'unavailable', file: dir, reason: 'inventory' });
     }
   }
   return results;

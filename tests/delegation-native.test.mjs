@@ -52,48 +52,73 @@ test('packed RPC /pstack doctor reports unresolved tools, missing extensions, ma
   const artifact = packed();
   t.after(() => { if (!keep) rmSync(artifact.dir, { recursive: true, force: true }); });
   const fixturePath = join(artifact.packageRoot, 'generated/agents/fixture-broken.md');
+  const nestedDir = join(artifact.packageRoot, 'generated/agents/team');
+  const nestedPath = join(nestedDir, 'fixture-nested.md');
   const malformedPath = join(artifact.packageRoot, 'generated/agents/fixture-malformed.md');
+  mkdirSync(nestedDir, { recursive: true });
   writeFileSync(
     fixturePath,
     '---\nname: fixture-broken\ndescription: Broken fixture\ntools: read, fixture_missing\nsubagentOnlyExtensions: ../../extensions/pstack/missing-fixture.ts\n---\nbody\n',
   );
+  writeFileSync(
+    nestedPath,
+    '---\nname: fixture-nested\ndescription: Nested fixture\ntools: read, nested_missing\n---\nbody\n',
+  );
   writeFileSync(malformedPath, 'not-valid-frontmatter');
 
-  const runDoctor = async (name, packages) => {
-    const dir = join(artifact.dir, name);
-    mkdirSync(dir, { recursive: true });
-    const iso = isolated(dir, artifact.packageRoot, { packages });
-    const client = rpc({ dir, ...iso });
-    try {
-      const beforeEntries = (await client.send('get_entries')).entries;
-      await client.send('prompt', { message: '/pstack doctor' });
-      assert.equal(captures(iso.env).length, 0);
-      assert.deepEqual((await client.send('get_entries')).entries, beforeEntries);
-      assert.equal(existsSync(join(iso.agentDir, 'pstack/models.json')), false);
-      return client.records.filter(event => event.method === 'notify').at(-1)?.message ?? '';
-    } finally {
-      await client.stop();
+  const invokeDoctor = async (client, iso) => {
+    const beforeEntries = (await client.send('get_entries')).entries;
+    const beforeNotifies = client.records.filter(event => event.method === 'notify').length;
+    await client.send('prompt', { message: '/pstack doctor' });
+    assert.equal(captures(iso.env).length, 0);
+    assert.deepEqual((await client.send('get_entries')).entries, beforeEntries);
+    assert.equal(existsSync(join(iso.agentDir, 'pstack/models.json')), false);
+    if (client.records.filter(event => event.method === 'notify').length === beforeNotifies) {
+      await client.wait(event => event.method === 'notify');
     }
+    const newNotifies = client.records.filter(event => event.method === 'notify').slice(beforeNotifies);
+    assert.equal(newNotifies.length, 1);
+    return newNotifies[0].message ?? '';
   };
 
-  const withBroken = await runDoctor('broken', [artifact.packageRoot, sub]);
-  assert.match(withBroken, /Feature flags: pstack-plan off, pstack-idle-compact off\./);
-  assert.match(withBroken, /Packaged agent tools: 7 checked, 1 unavailable; current parent registry only\./);
-  assert.match(withBroken, /fixture-broken: unresolved \[fixture_missing\]; missing extensions \[\.\.\/\.\.\/extensions\/pstack\/missing-fixture\.ts\]\./);
-  assert.match(withBroken, /fixture-malformed\.md: unavailable \(frontmatter\)\./);
-  assert.match(withBroken, /Child tools, overrides and launch eligibility are unverified\./);
+  const sameClientDir = join(artifact.dir, 'same-client');
+  mkdirSync(sameClientDir, { recursive: true });
+  const sameIso = isolated(sameClientDir, artifact.packageRoot, { packages: [artifact.packageRoot, sub] });
+  const client = rpc({ dir: sameClientDir, ...sameIso });
+  try {
+    const withBroken = await invokeDoctor(client, sameIso);
+    assert.match(withBroken, /Feature flags: pstack-plan off, pstack-idle-compact off\./);
+    assert.match(withBroken, /Packaged agent tools: 8 checked, 1 unavailable; current parent registry only\./);
+    assert.match(withBroken, /fixture-broken: unresolved \[fixture_missing\]; missing extensions \[\.\.\/\.\.\/extensions\/pstack\/missing-fixture\.ts\]\./);
+    assert.match(withBroken, /fixture-nested: unresolved \[nested_missing\]\./);
+    assert.match(withBroken, /fixture-malformed\.md: unavailable \(frontmatter\)\./);
+    assert.match(withBroken, /Child tools, overrides and launch eligibility are unverified\./);
 
-  writeFileSync(fixturePath, '---\nname: fixture-broken\ndescription: Fixed fixture\ntools: read\n---\nbody\n');
-  unlinkSync(malformedPath);
-  const afterFix = await runDoctor('fixed', [artifact.packageRoot, sub]);
-  assert.match(afterFix, /Packaged agent tools: 7 checked; current parent registry only\./);
-  assert.doesNotMatch(afterFix, /fixture_missing/);
-  assert.doesNotMatch(afterFix, /fixture-broken:/);
-  assert.doesNotMatch(afterFix, /fixture-malformed/);
+    writeFileSync(fixturePath, '---\nname: fixture-broken\ndescription: Fixed fixture\ntools: read\n---\nbody\n');
+    unlinkSync(nestedPath);
+    unlinkSync(malformedPath);
+    const afterFix = await invokeDoctor(client, sameIso);
+    assert.match(afterFix, /Packaged agent tools: 7 checked; current parent registry only\./);
+    assert.doesNotMatch(afterFix, /fixture_missing/);
+    assert.doesNotMatch(afterFix, /nested_missing/);
+    assert.doesNotMatch(afterFix, /fixture-broken:/);
+    assert.doesNotMatch(afterFix, /fixture-nested/);
+    assert.doesNotMatch(afterFix, /fixture-malformed/);
+  } finally {
+    await client.stop();
+  }
 
-  const withoutSubagents = await runDoctor('no-subagents', [artifact.packageRoot]);
-  assert.match(withoutSubagents, /subagent: absent/);
-  assert.match(withoutSubagents, /Packaged agent tools: 7 checked; current parent registry only\./);
+  const noSubDir = join(artifact.dir, 'no-subagents');
+  mkdirSync(noSubDir, { recursive: true });
+  const noSubIso = isolated(noSubDir, artifact.packageRoot, { packages: [artifact.packageRoot] });
+  const noSubClient = rpc({ dir: noSubDir, ...noSubIso });
+  try {
+    const withoutSubagents = await invokeDoctor(noSubClient, noSubIso);
+    assert.match(withoutSubagents, /subagent: absent/);
+    assert.match(withoutSubagents, /Packaged agent tools: 7 checked; current parent registry only\./);
+  } finally {
+    await noSubClient.stop();
+  }
 });
 
 test('SDK validates unchanged packed Task example against registered subagent tool and rejects misplaced top-level options', { timeout: 60000 }, async t => {
