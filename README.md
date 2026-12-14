@@ -59,6 +59,8 @@ Only the canonical `/poteto-mode` route is owned. The accidental `/potete-mode` 
 
 Use `/pstack default on` or `/pstack default off` to save the default; `/pstack default` shows it. Sessions and branches without an explicit choice follow that preference. An explicit `/poteto-mode off` always overrides a default of on.
 
+Run `/pstack insights --days 7` for a private [usage and friction report](docs/reference/insights.md) over local Pi sessions. The report is offline by default; samples and confirmed model suggestions are opt-in.
+
 Use `/goal <text>` to set branch intent without inference, `/goal` to show it, or `/goal --clear` to clear it. The first accepted task or goal names a never-named session locally, preferring a single Jira-style identifier. Existing names and explicit clears are preserved.
 
 Configure terminology, local memory, and native MCP retrieval in the separate `pstack/environment.json`. See [goals, naming and context](docs/reference/environment.md) for the schema and privacy limits, and [configure child context tools](docs/how-to/configure-context.md) for native tool selection. Context never grants authority.
@@ -68,6 +70,8 @@ Use the named `pstack.ground` workflow for bounded repository evidence and optio
 Use the packaged `pstack-local-explorer` and `pstack-local-worker` agents for ordinary local exploration and implementation. See [local explorer and worker agents](docs/reference/local-agents.md) for their tool defaults, native overrides, and limits. These defaults are not a sandbox.
 
 Two optional flags are off by default. `pi --pstack-plan` adds a `pstack_plan` tool that keeps one validated ordered plan on the session branch across compaction, reload, navigation, and forks, with a compare-and-append revision that rejects stale writes. `pi --pstack-idle-compact` compacts once at 80 percent context usage when the agent settles idle, and rearms at or below 70 percent. See [saved plans and idle compaction](docs/reference/plans.md) for the schema, privacy limits, stale-write recovery, and the native abort caveat.
+
+A third optional flag, `pi --pstack-no-sleep-poll=warn|block` (default `off`), guards model-issued `bash` calls against shell sleep polling when `MonitorCreate` from `pi-loop` is active, steering waits to `MonitorCreate` with `onDone` and `"timeout": 0`. See [commands and configuration](docs/configuration.md#sleep-poll-guard) for heuristic bounds, escape hatches, and child-runtime limits.
 
 ## Documentation
 

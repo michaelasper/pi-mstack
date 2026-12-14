@@ -224,7 +224,7 @@ export function generate(root, { check = false, repair = false } = {}) {
       throw Error(`Adaptation inputs changed: ${changes.join('; ')}; propose and accept a fresh review digest`);
     }
     const output = render(root, join(root, 'upstream/pstack'), manifest);
-    const index = [...output].map(([path, r]) => ({ path, sha256: sha(r.bytes), gitMode: r.gitMode, sourceHash: r.sourceHash, adapterId: r.adapterId }));
+    const index = [...output].map(([path, r]) => ({ path, sha256: sha(r.bytes), gitMode: r.gitMode, sourceHash: r.sourceHash, adapterId: r.adapterId, ...(r.embeddedWorker ? { embeddedWorker: r.embeddedWorker } : {}) }));
     output.set('index.json', { bytes: Buffer.from(json(index)), gitMode: '100644' });
     output.set('index.sha256', { bytes: Buffer.from(sha(json(index)) + '\n'), gitMode: '100644' });
     const dir = join(root, 'generated');

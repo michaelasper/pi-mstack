@@ -313,6 +313,7 @@
       "Task",
       "todolist",
       "poteto-agent",
+      "comment-sicko",
       "resume",
       "Run another pstack skill",
       "MCP",
@@ -322,7 +323,10 @@
   },
   {
     "path": "skills/poteto-mode/worker.md",
-    "terms": []
+    "terms": [
+      "poteto-agent",
+      "comment-sicko"
+    ]
   },
   {
     "path": "skills/principle-attack-the-premise/SKILL.md",
