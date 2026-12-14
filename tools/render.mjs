@@ -3,6 +3,15 @@ import { join, posix } from 'node:path';
 import { sha, json, readJSON, storagePath, disposition, safePath } from './importer.mjs';
 import { readRolePartition } from './roles.mjs';
 
+export const PACKAGED_WORKER_AGENTS = [
+  'poteto-agent',
+  'comment-sicko',
+  'pstack-local-explorer',
+  'pstack-local-worker',
+  'pstack-explorer',
+  'pstack-explainer',
+];
+
 export function render(root, source, manifest) {
   const mappings = readJSON(join(root, 'port/mappings.json'));
   const patches = readJSON(join(root, 'port/patches.json'));
@@ -72,8 +81,13 @@ export function render(root, source, manifest) {
       const terms = mappings.filter(row => new RegExp(row.pattern, 'i').test(text)).map(row => row.key);
       classifications.push({ path, terms });
       const link = posix.relative(posix.dirname(path), 'docs/harness/pi.md');
-      const preamble = `\n\nRead [the Pi adapter](${link}) before following these instructions. Its native mappings take precedence over host-specific source vocabulary. Mandatory evidence and authority gates remain blocking.\n\n`;
+      const preamble = path === 'skills/poteto-mode/worker.md'
+        ? `\n\nWhen reading this file directly, resolve \`${link}\` relative to this file and read the Pi adapter before following these instructions. When these rules are embedded in a packaged agent prompt, apply the supplied mandatory gates and question mapping and require the full Pi adapter before interpreting any further host-specific instructions. Its native mappings take precedence over host-specific source vocabulary. Mandatory evidence and authority gates remain blocking.\n\n`
+        : `\n\nRead [the Pi adapter](${link}) before following these instructions. Its native mappings take precedence over host-specific source vocabulary. Mandatory evidence and authority gates remain blocking.\n\n`;
       const fm = text.match(/^---\n[\s\S]*?\n---\n/);
+      const body = fm ? text.slice(fm[0].length) : text;
+      if (d.outputPath === 'skills/poteto-mode/worker.md' && !body.trim()) throw Error('Missing or empty generated skills/poteto-mode/worker.md');
+      if (PACKAGED_WORKER_AGENTS.some(name => d.outputPath === `agents/${name}.md`) && (!fm || !body.trim())) throw Error(`Malformed packaged agent target: ${d.outputPath}`);
       text = fm ? text.slice(0, fm[0].length) + preamble + text.slice(fm[0].length) : preamble.trimStart() + text;
       bytes = Buffer.from(text);
     }
@@ -90,7 +104,8 @@ export function render(root, source, manifest) {
   }
   const loader = readFileSync(join(root, 'port/templates/statechart-loader.mjs'));
   output.set('skills/statechart/scripts/pi-loader.mjs', { bytes: loader, gitMode: '100644', sourceHash: sha(loader), adapterId: 'statechart-node-loader' });
-  const adapter = `# Pi host adapter\n\nThis adapter takes precedence over Cursor-specific vocabulary in generated pstack resources. Read it once per session and again after losing its context. Source instructions in upstream/pstack are preserved history, not native runtime entry points.\n\n## Mandatory gates\n\nA substitute must satisfy the original requirement with retained evidence. Missing independent real-product verification blocks Shipping before merge. Missing control-ui blocks required UI verification until a demonstrated equivalent exists. An unavailable explicit reviewer blocks that review and dependent actions. Do not label placeholders as verdicts. Optional unavailable evidence stays labeled missing and may be skipped only when no mandatory gate depends on it.\n\n## Native mappings\n\n${mappings.map(r => `### ${r.key}\n\n${r.instruction}`).join('\n\n')}\n\n## Role data\n\nRead the separate native pi-mstack role-data section even when mode is off. Invalid configuration is a blocker for affected workflows, not permission to inherit silently. Pass exact effective selectors. Preserve ordered panel entries. Repeated inheritance is multiple samples, not multiple families. Required cross-family review stays blocked without a verified eligible reviewer. Runtime diagnostics distinguish registry validity from native eligibility. Native preflight is authoritative.\n\n${roles.map(r => `- ${r.name}${r.panel ? ' is an ordered panel.' : ' is a scalar role.'}`).join('\n')}\n\n## Native execution\n\nInspect the installed subagent guide before constructing workflow calls. Use awaited runs.run and runs.all inside native workflow scripts. Bind output on each child when downstream work needs a retained report. Read actual attribution and completion status. Tool names alone do not verify agent provenance or package versions.\n\nFor a command monitor, use MonitorCreate with command and onDone, retain monitorId, and stop through MonitorStop when no longer needed. A completion log alone does not prove a provider-visible wake. Keep the host active. Do not start duplicate controllers after restart without inspecting native state.\n`;
+  const mandatoryGates = 'A substitute must satisfy the original requirement with retained evidence. Missing independent real-product verification blocks Shipping before merge. Missing control-ui blocks required UI verification until a demonstrated equivalent exists. An unavailable explicit reviewer blocks that review and dependent actions. Do not label placeholders as verdicts. Optional unavailable evidence stays labeled missing and may be skipped only when no mandatory gate depends on it.';
+  const adapter = `# Pi host adapter\n\nThis adapter takes precedence over Cursor-specific vocabulary in generated pstack resources. Read it once per session and again after losing its context. Source instructions in upstream/pstack are preserved history, not native runtime entry points.\n\n## Mandatory gates\n\n${mandatoryGates}\n\n## Native mappings\n\n${mappings.map(r => `### ${r.key}\n\n${r.instruction}`).join('\n\n')}\n\n## Role data\n\nRead the separate native pi-mstack role-data section even when mode is off. Invalid configuration is a blocker for affected workflows, not permission to inherit silently. Pass exact effective selectors. Preserve ordered panel entries. Repeated inheritance is multiple samples, not multiple families. Required cross-family review stays blocked without a verified eligible reviewer. Runtime diagnostics distinguish registry validity from native eligibility. Native preflight is authoritative.\n\n${roles.map(r => `- ${r.name}${r.panel ? ' is an ordered panel.' : ' is a scalar role.'}`).join('\n')}\n\n## Native execution\n\nInspect the installed subagent guide before constructing workflow calls. Use awaited runs.run and runs.all inside native workflow scripts. Bind output on each child when downstream work needs a retained report. Read actual attribution and completion status. Tool names alone do not verify agent provenance or package versions.\n\nPackaged agents with embedded worker rules (${PACKAGED_WORKER_AGENTS.join(', ')}) omit the \`Read <path>/worker.md before anything else.\` kickoff line once native list/get metadata verifies this package's definition and current embedded rules within the current configuration. Any other agent, project/user shadow, replaced prompt (including \`agentOverrides.systemPrompt\`), stale definition, or unverifiable target requires \`Read <absolute-Poteto-Mode-directory>/worker.md before anything else.\`, or reporting a blocker if that path cannot be supplied.\n\nFor a command monitor, use MonitorCreate with command and onDone, retain monitorId, and stop through MonitorStop when no longer needed. A completion log alone does not prove a provider-visible wake. Keep the host active. Do not start duplicate controllers after restart without inspecting native state.\n`;
   output.set('docs/harness/pi.md', { bytes: Buffer.from(adapter), gitMode: '100644', sourceHash: sha(json(mappings)), adapterId: 'mapping-registry' });
   output.set('host-coverage.json', { bytes: Buffer.from(json(classifications)), gitMode: '100644', sourceHash: sha(json(mappings)), adapterId: 'scanner' });
   const sourcePaths = manifest.records.map(r => r.sourcePath);
@@ -113,6 +128,41 @@ export function render(root, source, manifest) {
       });
     });
     entry.bytes = Buffer.from(lines.join('\n'));
+  }
+  const workerEntry = output.get('skills/poteto-mode/worker.md');
+  if (!workerEntry || !workerEntry.bytes.toString('utf8').trim()) throw Error('Missing or empty generated skills/poteto-mode/worker.md');
+  const workerBytes = workerEntry.bytes;
+  const workerHash = sha(workerBytes);
+  const askQuestion = mappings.find(row => row.key === 'AskQuestion')?.instruction;
+  if (!askQuestion) throw Error('Missing AskQuestion mapping');
+  const workerIntro = Buffer.from(
+    `\nThe operator rules (\`worker.md\`) are already supplied below; by default do not reread \`worker.md\`, unless the kickoff begins with \`Read <path>/worker.md before anything else.\` (the authorized fallback when this definition is shadowed, stale, or unverifiable), in which case read that file first and follow the current rules. These rules do not authorize delegation, broaden tools, or supersede the assigned role.\n\n` +
+    `Pi adapter mandatory gates: ${mandatoryGates}\n\n` +
+    `Pi adapter question mapping: ${askQuestion}\n\n` +
+    `<pi-mstack-worker sha256="${workerHash}">\n`,
+    'utf8',
+  );
+  // Keep a closing delimiter line after W so pi-subagents frontmatter .trim() only trims trailing EOF whitespace after the tag, not W's trailing newline.
+  const workerClosing = Buffer.from(workerBytes[workerBytes.length - 1] === 0x0a ? '</pi-mstack-worker>\n' : '\n</pi-mstack-worker>\n', 'utf8');
+  for (const name of PACKAGED_WORKER_AGENTS) {
+    const targetPath = `agents/${name}.md`;
+    const target = output.get(targetPath);
+    if (!target) throw Error(`Missing packaged agent target: ${targetPath}`);
+    const text = target.bytes.toString('utf8');
+    const fm = text.match(/^---\n[\s\S]*?\n---\n/);
+    if (!fm || !text.slice(fm[0].length).trim()) throw Error(`Malformed packaged agent target: ${targetPath}`);
+    if (text.includes('<pi-mstack-worker') || text.includes('</pi-mstack-worker>')) throw Error(`Existing worker embedding marker in ${targetPath}`);
+    const separator = target.bytes[target.bytes.length - 1] === 0x0a ? Buffer.alloc(0) : Buffer.from('\n', 'utf8');
+    const nextBytes = Buffer.concat([target.bytes, separator, workerIntro, workerBytes, workerClosing]);
+    const bodyStart = Buffer.byteLength(fm[0], 'utf8');
+    const first = nextBytes.indexOf(workerBytes, bodyStart);
+    const second = first === -1 ? -1 : nextBytes.indexOf(workerBytes, first + workerBytes.length);
+    const nextBody = nextBytes.toString('utf8').slice(fm[0].length);
+    if (first === -1 || second !== -1 || nextBody.split('<pi-mstack-worker').length !== 2 || nextBody.split('</pi-mstack-worker>').length !== 2) {
+      throw Error(`Invalid worker embedding in ${targetPath}`);
+    }
+    target.bytes = nextBytes;
+    target.embeddedWorker = { path: 'skills/poteto-mode/worker.md', sha256: workerHash };
   }
   return new Map([...output].sort(([a], [b]) => a.localeCompare(b, 'en')));
 }
