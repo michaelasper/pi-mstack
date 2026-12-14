@@ -202,7 +202,11 @@ export function injectRestatedRoleTable(messages: AgentMessage[], table: () => s
 
 export function registerRoleUsage(pi: ExtensionAPI, path: string) {
   const pending = new Map<string, LaunchCheckResult[]>();
-  const clear = () => pending.clear();
+  const stagedChildren = new Map<string, { parentToolCallId: string; results: LaunchCheckResult[] }>();
+  const clear = () => {
+    pending.clear();
+    stagedChildren.clear();
+  };
   pi.on('session_start', clear);
   pi.on('session_tree', clear);
   pi.on('agent_end', clear);
@@ -211,22 +215,35 @@ export function registerRoleUsage(pi: ExtensionAPI, path: string) {
   pi.on('tool_call', (event, ctx) => {
     const { toolName, toolCallId, parentToolCallId, input } = event;
     if ((toolName !== 'subagent' && toolName !== 'subagent_launch') || isManagement(input)) return;
-    const parent = parentToolCallId === undefined ? undefined : pending.get(parentToolCallId);
     // Nested calls are not transcript messages; only a pending parent result can carry them.
-    if (toolName === 'subagent_launch' ? !parent : parentToolCallId !== undefined) return;
+    if (toolName === 'subagent_launch'
+      ? parentToolCallId === undefined || !pending.has(parentToolCallId)
+      : parentToolCallId !== undefined) return;
     const items = extractLaunchItems(toolName, input);
     if (!items.length && !(toolName === 'subagent' && hasWorkflow(input))) return;
     const state = loadConfig(path);
     const results = items.map(item => checkLaunchModel(toolName, toolCallId, item, state, roleContext(ctx)));
     delete input.role;
     for (const item of items) delete item.role;
-    if (parent) parent.push(...results);
+    // A later tool_call handler can still block a child, in which case no tool_result fires.
+    if (parentToolCallId !== undefined) stagedChildren.set(toolCallId, { parentToolCallId, results });
     else pending.set(toolCallId, results);
   });
   pi.on('tool_result', event => {
-    if (event.toolName !== 'subagent' || event.parentToolCallId !== undefined) return;
-    const results = pending.get(event.toolCallId);
-    pending.delete(event.toolCallId);
+    const { toolName, toolCallId, parentToolCallId } = event;
+    if (toolName === 'subagent_launch') {
+      const child = stagedChildren.get(toolCallId);
+      if (!child || child.parentToolCallId !== parentToolCallId) return;
+      stagedChildren.delete(toolCallId);
+      if (!event.isError) pending.get(child.parentToolCallId)?.push(...child.results);
+      return;
+    }
+    if (toolName !== 'subagent' || parentToolCallId !== undefined) return;
+    const results = pending.get(toolCallId);
+    pending.delete(toolCallId);
+    for (const [childToolCallId, child] of stagedChildren) {
+      if (child.parentToolCallId === toolCallId) stagedChildren.delete(childToolCallId);
+    }
     if (!results?.length) return;
     let childNotices = 0;
     const notices: string[] = [];

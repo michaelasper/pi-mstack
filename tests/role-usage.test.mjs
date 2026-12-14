@@ -180,6 +180,49 @@ test('role usage hooks strip explicit params, preserve structured results, and c
   }
 });
 
+test('registerRoleUsage only commits workflow launches with a successful child tool_result', () => {
+  const handlers = new Map(), custom = [];
+  registerRoleUsage({ on: (name, run) => handlers.set(name, run), appendEntry: (...entry) => custom.push(entry) }, '/nonexistent/pstack/models.json');
+  const call = handlers.get('tool_call'), result = handlers.get('tool_result');
+  const workflow = { toolName: 'subagent', toolCallId: 'workflow', input: { workflow: './workflow.js' } };
+  const child = (id, model) => ({ toolName: 'subagent_launch', toolCallId: id, parentToolCallId: workflow.toolCallId, input: { role: 'bug-fix', agent: 'poteto-agent', model } });
+  const approved = child('workflow/1', 'provider/other:high');
+  const blocked = child('workflow/2', 'provider/other:low');
+  const failed = child('workflow/3', 'provider/other:off');
+  call(workflow, ctx);
+  for (const event of [approved, blocked, failed]) {
+    assert.equal(call(event, ctx), undefined);
+    assert.equal('role' in event.input, false);
+  }
+  // A later tool_call handler can block a launch; Pi then skips its tool_result.
+  assert.equal(result({ ...approved, isError: false }), undefined);
+  assert.equal(result({ ...failed, isError: true }), undefined);
+  assert.deepEqual(custom, [], 'child results are not persisted separately');
+  const annotated = result({ ...workflow, content: [{ type: 'text', text: 'native' }], isError: true });
+  const records = annotated.details[roleUsageKey];
+  assert.deepEqual(records.map(record => [record.toolCallId, record.status]), [['workflow/1', 'mismatched']]);
+  assert.deepEqual(annotated.content.map(block => block.text), [
+    'native', '[pstack role check] role "bug-fix" requested provider/other:high, expected provider/script/model:medium (model-differs).',
+  ]);
+  assert.deepEqual(custom, [[roleLaunchType, records[0]]]);
+});
+
+test('registerRoleUsage discards unconfirmed workflow launches on parent result and lifecycle clear', () => {
+  const handlers = new Map();
+  registerRoleUsage({ on: (name, run) => handlers.set(name, run), appendEntry: () => assert.fail('unexpected mismatch entry') }, '/nonexistent/pstack/models.json');
+  const call = handlers.get('tool_call'), result = handlers.get('tool_result');
+  const workflow = { toolName: 'subagent', toolCallId: 'workflow', input: { workflow: './workflow.js' }, content: [] };
+  for (const drain of ['tool_result', 'session_start', 'session_tree', 'agent_end', 'session_shutdown']) {
+    const child = { toolName: 'subagent_launch', toolCallId: 'workflow/1', parentToolCallId: 'workflow', input: { role: 'bug-fix', agent: 'poteto-agent' } };
+    call(workflow, ctx);
+    call(child, ctx);
+    assert.equal(handlers.get(drain)(workflow), undefined, drain);
+    call(workflow, ctx);
+    result({ ...child, isError: false });
+    assert.equal(result(workflow), undefined, `late child result after ${drain}`);
+  }
+});
+
 test('compaction restatement is transient, ordered, deduplicated and recomputed', () => {
   const user = { role: 'user', content: 'current task', timestamp: 0 };
   const earlier = { role: 'compactionSummary', summary: 'earlier', tokensBefore: 1000, timestamp: 0 };
