@@ -83,7 +83,7 @@ export function resolveLaunchRole(input: Input): LaunchRole {
   return { role: null, roleSource: 'unknown' };
 }
 
-function hasWorkflow(input: Input): boolean {
+export function hasWorkflow(input: Input): boolean {
   return input.workflow === true || (supplied(input.workflow) && input.workflow !== 'false') || (object(input.options) && supplied(input.options.script));
 }
 function isManagement(input: Input): boolean {
@@ -148,7 +148,7 @@ function boundedString(value: unknown, bytes: number): value is string {
 function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
   return values.some(candidate => candidate === value);
 }
-function isRoleLaunchRecord(value: unknown): value is RoleLaunchRecord {
+export function isRoleLaunchRecord(value: unknown): value is RoleLaunchRecord {
   return object(value) && Object.keys(value).every(key => recordKeys.has(key)) && value.version === 1
     && boundedString(value.toolCallId, 256) && (value.toolName === 'subagent' || value.toolName === 'subagent_launch')
     && (value.agent === null || boundedString(value.agent, 128))

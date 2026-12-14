@@ -193,6 +193,14 @@ return runs.run('explain', ${JSON.stringify({ agent: 'pstack-explainer', model: 
   ]);
   assert.deepEqual(custom(await f.entries()), [observations(event)[1]]);
   assert.match(await f.summary(), /2 launches; 1 matched, 1 mismatched, 0 unknown\./);
+  const notice = await f.summary('/pstack insights');
+  const path = /Private report: ([^\n]+)/.exec(notice)?.[1];
+  assert.ok(path, notice);
+  const report = readFileSync(path, 'utf8');
+  assert.match(report, /Parent sessions: 1; child sessions: 2/);
+  assert.match(report, /Launch requests .*workflow: 1/);
+  assert.match(report, /Requested child selectors\n\n- `mstack-test\/script\/model:off`: 2/);
+  assert.match(report, /Observed role adherence .*exact: 1; omitted: 0; mismatch: 1; blocked: 0; unknown: 0/);
   const children = f.requests().filter(request => request.pid !== f.client.child.pid);
   assert.equal(children.length, 2);
   for (const request of children) {

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseSkillBlock } from '@earendil-works/pi-coding-agent';
+import { childRequest, workflowChildren, type ChildRequest } from './insights-workflow.ts';
+import { hasWorkflow, resolveLaunchRole } from './role-usage.ts';
+import { inspectShellCommand } from './sleep-poll.ts';
 import { roles, splitSelector } from './config.ts';
 import { array, counts, increment, object, text, type Counts, type JsonObject, type Transcript, type TranscriptEntry, type Window } from './insights-store.ts';
 
@@ -31,7 +34,6 @@ type BranchState = Readonly<{
   failedModels?: ReadonlyMap<string, string>;
 }>;
 const initialState: BranchState = { mode: 'unknown', roles: 'absent' };
-const agentRoles = new Map([['pstack-explorer', 'how explorer'], ['pstack-explainer', 'how explainer']]);
 const roleDefinitions = new Map(roles.map(role => [role.name, role.panel]));
 const roleHeader = 'Pass exact effective selectors to native subagent. Native preflight required. Do not retry rejected selections by omission or substitution.';
 function historicalRoles(section: unknown): HistoricalRoles {
@@ -102,37 +104,6 @@ function toolDigest(name: string, args: JsonObject) {
   return hash.digest('hex');
 }
 
-function hasShellSleep(command: string) {
-  let word = '', quote = '', atCommand = true, needDuration = false;
-  function finishWord() {
-    if (!word) return false;
-    const duration = needDuration && /^(?:\d+(?:\.\d+)?|\.\d+)[smhd]?$/.test(word);
-    needDuration = atCommand && word === 'sleep';
-    atCommand = atCommand && /^(?:do|if|then|elif|else|while|until|!)$/.test(word);
-    word = '';
-    return duration;
-  }
-  for (let i = 0; i < command.length; i++) {
-    const char = command[i];
-    if (char === '\\' && quote !== "'") { word += '\0'; i++; continue; }
-    if (quote) { if (char === quote) quote = ''; continue; }
-    if (char === '"' || char === "'" || char === '`') { word += '\0'; quote = char; continue; }
-    if (char === '#' && !word) {
-      if (finishWord()) return true;
-      const newline = command.indexOf('\n', i);
-      if (newline < 0) return false;
-      i = newline;
-      atCommand = true; needDuration = false;
-    } else if (char === '<' && command[i + 1] === '<') {
-      return finishWord();
-    } else if (/[;|&()\n \t\r]/.test(char)) {
-      if (finishWord()) return true;
-      if (/[;|&()\n]/.test(char)) { atCommand = true; needDuration = false; }
-    } else word += char;
-  }
-  return finishWord();
-}
-
 function errorCategory(name: string, content: unknown) {
   const tail = toolText(content).at(-1)?.slice(-4096) ?? '';
   if (name === 'bash') {
@@ -149,30 +120,28 @@ function errorCategory(name: string, content: unknown) {
   return 'other';
 }
 
-type ChildRequest = { agent: string; model?: string };
-type LaunchRequest = { kind: 'single' | 'batch' | 'workflow'; children: readonly ChildRequest[] };
-function launchRequest(args: JsonObject): LaunchRequest | undefined {
-  if (args.action !== undefined) return;
-  if (typeof args.workflow === 'string' && args.workflow) return { kind: 'workflow', children: [] };
-  const child = (value: unknown): ChildRequest[] => {
-    const item = object(value), agent = text(item?.agent);
-    return agent ? [{ agent, model: text(item?.model) }] : [];
-  };
+type LaunchRequest = { kind: 'single' | 'batch'; children: readonly ChildRequest[] }
+  | { kind: 'workflow'; children: []; reply: () => string; result?: JsonObject };
+function launchRequest(args: JsonObject, content: unknown): LaunchRequest | undefined {
+  if (args.action !== undefined && args.action !== 'null') return;
+  if (hasWorkflow(args)) {
+    return { kind: 'workflow', children: [], reply: () => toolText(content).join('\n') };
+  }
   const tasks = args.tasks ?? object(args.options)?.tasks;
   const chain = args.chain ?? object(args.options)?.chain;
-  if (Array.isArray(tasks)) return { kind: 'batch', children: tasks.flatMap(child) };
+  if (Array.isArray(tasks)) return { kind: 'batch', children: tasks.flatMap(childRequest) };
   if (Array.isArray(chain)) return { kind: 'batch', children: chain.flatMap(step => {
     const parallel = object(step)?.parallel;
-    return Array.isArray(parallel) ? parallel.flatMap(child) : child(step);
+    return Array.isArray(parallel) ? parallel.flatMap(childRequest) : childRequest(step);
   }) };
-  const children = child(args);
+  const children = childRequest(args);
   return children.length ? { kind: 'single', children } : undefined;
 }
 
 type Lifecycle = { created: number; completedObserved: number; deletedOrStopped: number; failed: number; wakes: number };
 const lifecycle = (): Lifecycle => ({ created: 0, completedObserved: 0, deletedOrStopped: 0, failed: 0, wakes: 0 });
 type ToolStats = { calls: number; results: number; errors: number; retries: number; unmatched: number };
-type Call = { entryId: string; name: string; args: JsonObject; included: boolean; launch?: LaunchRequest; terminalEntries: string[] };
+type Call = { entryId: string; name: string; args: JsonObject; included: boolean; launch?: LaunchRequest; reads: readonly string[]; terminalEntries: string[] };
 
 export function createInsights(window: Window, samples: boolean, diagnostics = counts()) {
   const report = {
@@ -181,7 +150,7 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
     skills: counts(), skillExpansions: counts(), playbooks: counts(), neverOpened: [...bundledPlaybooks],
     launchesByAgent: counts(), launchesByRequestedModel: counts(), observedChildModels: counts(), linkedChildModels: counts(),
     launchRequests: { single: 0, batch: 0, workflow: 0 }, launchOutcomes: { accepted: 0, failed: 0, unresolved: 0 },
-    laterChildFailures: 0, retryByOmissionOrSub: 0,
+    workflowLiteralRequests: 0, laterChildFailures: 0, retryByOmissionOrSub: 0,
     adherence: { exact: 0, omitted: 0, mismatch: 0, blocked: 0, unknown: 0 },
     genericSelectors: { omitted: 0, member: 0, notMember: 0, unknown: 0 }, roleEvidence: counts(),
     tools: Object.create(null) as Record<string, ToolStats>, errorCategories: counts(),
@@ -192,8 +161,18 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
   const observedRuns = new Map<string, string[]>();
   const stats = (tool: string) => report.tools[label(tool)] ??= { calls: 0, results: 0, errors: 0, retries: 0, unmatched: 0 };
   const inWindow = (entry: TranscriptEntry) => entry.time >= window.fromMs && entry.time <= window.throughMs;
-  function recordRole(child: ChildRequest, historical: HistoricalRoles) {
-    const role = agentRoles.get(child.agent);
+  function recordChild(child: ChildRequest, historical: HistoricalRoles) {
+    increment(report.launchesByAgent, label(child.agent));
+    increment(report.launchesByRequestedModel, child.model ? label(child.model) : 'omitted');
+    const saved = child.observation;
+    if (saved?.role) {
+      increment(report.roleEvidence, 'recorded role check');
+      if (saved.status === 'matched') report.adherence.exact++;
+      else if (saved.status === 'mismatched') report.adherence[saved.reason === 'omitted-model' ? 'omitted' : 'mismatch']++;
+      else report.adherence[saved.reason === 'role-blocked' ? 'blocked' : 'unknown']++;
+      return;
+    }
+    const { role, seat } = saved ?? resolveLaunchRole(child);
     const row = role && typeof historical !== 'string' ? historical.get(role) : undefined;
     increment(report.roleEvidence, typeof historical === 'string' ? historical : role && !row ? 'missing applicable row' : 'table observed');
     if (!role) {
@@ -203,9 +182,12 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
       else if ([...historical.values()].some(row => !row.blocked && row.selectors.includes(child.model!))) report.genericSelectors.member++;
       else report.genericSelectors.notMember++;
     } else if (historical === 'blocked' || row?.blocked) report.adherence.blocked++;
-    else if (!row) report.adherence.unknown++;
+    else if (!row || (seat && seat > row.selectors.length)) report.adherence.unknown++;
     else if (!child.model) report.adherence.omitted++;
-    else report.adherence[row.selectors.includes(child.model) ? 'exact' : 'mismatch']++;
+    else {
+      const matches = seat ? row.selectors[seat - 1] === child.model : row.selectors.includes(child.model);
+      report.adherence[matches ? 'exact' : 'mismatch']++;
+    }
   }
   function scheduler(path: string, target: Lifecycle, metric: keyof Lifecycle, kind: string, id?: string, time?: number) {
     if (id) {
@@ -272,12 +254,18 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
       if (parentId && !states.has(parentId) && included) increment(diagnostics, 'missing entry parents');
       parents.set(id, parentId && parents.has(parentId) ? parentId : null);
       const message = type === 'message' ? object(data.message) : undefined;
+      if (type === 'message' && !text(message?.role)) {
+        if (included) increment(diagnostics, 'invalid messages');
+        states.set(id, state);
+        continue;
+      }
       if (type === 'compaction') {
         state = { ...systemState(state, object(data.systemMessage), true), lastCallDigest: undefined };
         if (included) report.compactions++;
-      } else if (type === 'custom' && data.customType === 'pi-mstack/mode') {
+      } else if (type === 'custom' && (data.customType === 'pi-mstack/mode' || data.customType === 'pstack-poteto-mode')) {
         const mode = object(data.data);
-        if (mode?.version === 1 && typeof mode.enabled === 'boolean') state = { ...state, mode: mode.enabled ? 'on' : 'off' };
+        const enabled = data.customType === 'pstack-poteto-mode' ? mode?.on : mode?.version === 1 ? mode.enabled : undefined;
+        if (typeof enabled === 'boolean') state = { ...state, mode: enabled ? 'on' : 'off' };
         else if (included) increment(diagnostics, 'unsupported mode entries');
       } else if (message?.role === 'system') state = systemState(state, message, false);
       else if (message?.role === 'user') {
@@ -304,19 +292,20 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
           const callId = identifier(tool.id), name = identifier(tool.name), args = object(tool.arguments);
           if (!callId || !name || !args) { if (included) increment(diagnostics, 'unsupported tool calls'); continue; }
           const digest = toolDigest(name, args);
-          const launch = name === 'subagent' ? launchRequest(args) : undefined;
+          const shell = name === 'bash' && typeof args.command === 'string' ? inspectShellCommand(args.command) : undefined;
+          const reads = name === 'read' && typeof args.path === 'string' ? [args.path] : shell?.reads ?? [];
+          const launch = name === 'subagent' ? launchRequest(args, message.content) : undefined;
           if (included) {
             const metric = stats(name);
             metric.calls++;
             if (state.lastCallDigest === digest) metric.retries++;
-            if (name === 'bash' && typeof args.command === 'string' && hasShellSleep(args.command)) report.sleepPolls++;
+            if (name === 'bash' && !shell) increment(diagnostics, 'invalid bash commands');
+            if (shell?.sleepPoll) report.sleepPolls++;
             if (name === 'subagent' && !launch && args.action === undefined) increment(diagnostics, 'unsupported subagent requests');
             if (launch) {
               report.launchRequests[launch.kind]++;
               for (const child of launch.children) {
-                increment(report.launchesByAgent, label(child.agent));
-                increment(report.launchesByRequestedModel, child.model ? label(child.model) : 'omitted');
-                recordRole(child, state.roles);
+                recordChild(child, state.roles);
                 const previous = state.failedModels?.get(child.agent);
                 if (previous !== undefined && child.model !== previous) report.retryByOmissionOrSub++;
               }
@@ -329,7 +318,7 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
           }
           state = { ...state, lastCallDigest: digest };
           const key = correlationKey(callId, name), list = calls.get(key) ?? [];
-          list.push({ entryId: id, name, args, included, launch, terminalEntries: [] });
+          list.push({ entryId: id, name, args, included, launch, reads, terminalEntries: [] });
           calls.set(key, list);
         }
       } else if (message?.role === 'toolResult') {
@@ -347,6 +336,7 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
           }
         } else {
           call.terminalEntries.push(id);
+          if (call.launch?.kind === 'workflow') call.launch.result ??= message;
           const details = object(message.details);
           const error = message.isError || details?.tone === 'error' &&
             (details.kind === 'loop' && call.name.startsWith('Loop') || details.kind === 'monitor' && call.name.startsWith('Monitor') ||
@@ -374,9 +364,8 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
               for (const _ of array(nested.calls)) increment(diagnostics, 'nested tool records');
               if (nested.complete !== true) increment(diagnostics, 'incomplete nested tool metadata');
             }
-            if (call.name === 'read' && !error) {
-              const filename = text(call.args.path);
-              if (filename) {
+            if (!error) {
+              for (const filename of call.reads) {
                 const normalized = filename.replaceAll('\\', '/');
                 const skill = /(?:^|\/)skills\/([^/]+)\/SKILL\.md$/.exec(normalized)?.[1];
                 if (skill && resourcePath(normalized, `skills/${skill}/SKILL.md`)) increment(report.skills, skill);
@@ -407,6 +396,14 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
       }
     }
     for (const list of calls.values()) for (const call of list) {
+      if (call.included && call.launch?.kind === 'workflow') {
+        const { children, literal } = workflowChildren(call.args, call.launch.reply, call.launch.result);
+        if (literal) {
+          report.workflowLiteralRequests += children.length;
+          if (!children.length) increment(diagnostics, 'workflows without child evidence');
+        }
+        for (const child of children) recordChild(child, states.get(call.entryId)!.roles);
+      }
       if (call.included && !call.terminalEntries.length) {
         stats(call.name).unmatched++;
         increment(diagnostics, 'calls without terminal results');
@@ -478,12 +475,13 @@ export function renderInsights(report: InsightsReport, suggestions?: { status: s
     '', '### Playbook opens', '', ranking(report.playbooks),
     '', '## Delegation', '', `Launch requests — ${breakdown(report.launchRequests)}.`,
     `Request outcomes — ${breakdown(report.launchOutcomes)}. Later failed runs (matched notices): ${report.laterChildFailures}.`,
+    `Workflow child requests inferred from script literals only: ${report.workflowLiteralRequests}. These count toward selector checks, not confirmed starts.`,
     '', '### Requested children by agent', '', ranking(report.launchesByAgent),
     '', '### Requested child selectors', '', ranking(report.launchesByRequestedModel),
     '', '### Observed child models', '', ranking(report.observedChildModels),
     '', '### Child models linked to an accepted run', '', ranking(report.linkedChildModels),
     '', '## Scheduler', '', `Loops — ${breakdown(report.loops)}.`, `Monitors — ${breakdown(report.monitors)}.`,
-    '', '## Friction', '', `Bash timeouts: ${report.bashTimeouts}; bash calls containing a lexical sleep indicator: ${report.sleepPolls}.`,
+    '', '## Friction', '', `Bash timeouts: ${report.bashTimeouts}; bash calls with a sleep in a loop or a wait of at least 30 seconds: ${report.sleepPolls}.`,
     `Short correction candidates: ${report.corrections}.`,
     '', '| Tool | Calls | Matched results | Error rate | Retries | Unmatched |', '| --- | ---: | ---: | ---: | ---: | ---: |', ...tools,
     '', '### Normalized error categories', '', ranking(report.errorCategories),
@@ -495,7 +493,7 @@ export function renderInsights(report: InsightsReport, suggestions?: { status: s
     'Bundled playbooks never observed opened: ' + (report.neverOpened.map(name => `\`${name}\``).join(', ') || 'none') + '.',
     `Child worker.md reads — ${breakdown(workerReads)}; reads/child: ${sessions.children ? (workerReads.total / sessions.children).toFixed(2) : 'n/a'}.`,
     '', '## Limitations', '',
-    'This is stored evidence, not an execution ledger. Silent scheduler transitions and intended roles for generic agents are unavailable. Batch and workflow outcomes describe requests, not every child start. Playbook coverage is not compliance. Missing tool results are not successes. Rankings show up to 20 labels.',
+    'Batch and workflow outcomes describe requests, not every child start. Bash reads use literal cat and sed paths in successful calls. A compound command can skip individual reads. Missing tool results are not successes. Rankings show up to 20 labels.',
     ...(correctionSamples ? ['', '## Correction samples', '', 'Best-effort credential masking; these excerpts can still contain sensitive text.', '',
       ...(correctionSamples.length ? correctionSamples.map(sample => `- ${plain(sample)}`) : ['None eligible.'])] : []),
     ...(suggestions ? ['', '## Suggestions', '', suggestions.status, '', ...(suggestions.rules ?? []).map(rule => `- ${plain(rule)}`)] : []),

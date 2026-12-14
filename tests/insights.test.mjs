@@ -120,6 +120,123 @@ test('insights replays branches, fork copies, historical roles, compactions, and
   assert.doesNotMatch(markdown, /PRIVATE_.*_SENTINEL|parent\.jsonl|async-1|\/projects\/private/);
 });
 
+test('insights excludes artifact copies before deduplication and requires mode evidence, not path mentions', async t => {
+  const { root, project, parent } = fixture(t);
+  const prompt = transcript();
+  prompt.message('review', 'user', { content: 'Review /private/skills/poteto-mode/SKILL.md' });
+  writeSession(parent, header('parent'), prompt.entries);
+  const child = join(project, 'z-parent/run-id/run-0/session.jsonl');
+  writeSession(child, header('child'), prompt.entries);
+  for (const id of ['child', 'other']) {
+    writeSession(join(project, `subagent-artifacts/run-id_${id}_transcript.jsonl`), header(id), prompt.entries);
+  }
+  const legacy = transcript();
+  legacy.add('on', 'custom', { customType: 'pstack-poteto-mode', data: { on: true } }, before);
+  legacy.call('read', 'read', { path: playbook }); legacy.result('read', 'read');
+  writeSession(join(project, 'z-parent.jsonl'), header('legacy'), legacy.entries);
+  const off = transcript();
+  off.add('invalid', 'custom', { customType: 'pstack-poteto-mode', data: { on: 'true' } });
+  off.add('off', 'custom', { customType: 'pstack-poteto-mode', data: { on: false } });
+  writeSession(join(project, 'off.jsonl'), header('off'), off.entries);
+  const report = await analyze(root);
+  assert.deepEqual(report.sessions, { parents: 3, children: 1, modeOn: 1, modeUnknown: 1, modeOnWithPlaybook: 1 });
+  assert.equal(report.diagnostics['duplicate session IDs'], undefined);
+});
+
+test('malformed messages and tool arguments do not stop the report or hide later evidence', async t => {
+  const { root, parent } = fixture(t);
+  const log = transcript();
+  log.add('missing', 'message');
+  log.message('string', 'assistant', { content: 'sleep 60' });
+  log.call('args', 'bash', 'sleep 60');
+  log.call('null', 'bash', { command: null }); log.result('null', 'bash');
+  log.message('bad', 'assistant', { content: [null, false, { type: 'toolCall', arguments: [] }] });
+  log.message('valid', 'user', { content: 'Actually, keep going.' });
+  log.call('after', 'read', { path: skill }); log.result('after', 'read');
+  writeSession(parent, header('parent'), log.entries);
+  const report = await analyze(root);
+  assert.equal(report.skills.how, 1);
+  assert.equal(report.corrections, 1);
+  assert.equal(report.sleepPolls, 0);
+  assert.equal(report.diagnostics['unsupported tool calls'], 2);
+  assert.equal(report.diagnostics['invalid messages'], 1);
+  assert.equal(report.diagnostics['invalid bash commands'], 1);
+});
+
+test('successful bash cat and sed operands count as bundled reads, not mentions or edits', async t => {
+  const { root, parent, project } = fixture(t);
+  const log = transcript();
+  log.add('on', 'custom', { customType: 'pi-mstack/mode', data: { version: 1, enabled: true } });
+  const commands = [
+    `cat -n -- '${skill}' "${playbook}" && /usr/bin/sed -n '1,40p' '/with spaces${playbook}'`,
+    `sed -n -e '2p' ${skill} | head`, `echo cat ${skill}; printf 'sed -n 1p ${playbook}'`,
+    `cat <<EOF\ncat ${skill}\nEOF\n# sed -n p ${playbook}`, `echo hello > ${skill}`,
+    `sed -i 's/a/b/' ${playbook}`, `sed 's|${skill}|x|' other`, `cat "$ROOT${playbook}"`,
+    `cat ${playbook}`,
+  ];
+  for (const [i, command] of commands.entries()) {
+    log.call(`cmd-${i}`, 'bash', { command }); log.result(`cmd-${i}`, 'bash', { isError: i === commands.length - 1 });
+  }
+  writeSession(parent, header('parent'), log.entries);
+  const child = transcript();
+  child.call('worker', 'bash', { command: `cat ${worker}` }); child.result('worker', 'bash');
+  writeSession(join(project, 'parent/run-id/run-0/session.jsonl'), header('child'), child.entries);
+  const report = await analyze(root);
+  assert.deepEqual({ ...report.skills }, { how: 2 });
+  assert.deepEqual({ ...report.playbooks }, { 'bug-fix': 2 });
+  assert.equal(report.sessions.modeOnWithPlaybook, 1);
+  assert.equal(report.workerReads.one, 1);
+});
+
+test('sleep indicators exclude short standalone delays and count each qualifying bash call once', async t => {
+  const { root, parent } = fixture(t);
+  const log = transcript();
+  const commands = ['sleep 2', 'kubectl port-forward svc/dev 8080 & sleep 3; curl localhost:8080', 'sleep 29.9',
+    'echo sleep 90', 'printf "sleep 30"', '# sleep 60', 'cat <<EOF\nsleep 30\nEOF', 'sleep 30',
+    'sleep .5m && sleep 60', 'while check; do sleep 2; done', 'for i in 1 2; do /bin/sleep 1; done'];
+  for (const [i, command] of commands.entries()) {
+    log.call(`cmd-${i}`, 'bash', { command }); log.result(`cmd-${i}`, 'bash');
+  }
+  writeSession(parent, header('parent'), log.entries);
+  assert.equal((await analyze(root)).sleepPolls, 4);
+});
+
+test('workflow requests prefer recorded launches, then literal requests, without evaluating scripts', async t => {
+  const { root, parent } = fixture(t);
+  const log = transcript();
+  log.message('table', 'system', { sections: { 'pi-mstack-role-data': roleTable } });
+  const inline = (id, script) => log.message(`${id}-call`, 'assistant', { content: [
+    ...textContent('```js workflow\n' + script + '\n```'),
+    { type: 'toolCall', name: 'subagent', id, arguments: { workflow: true } },
+  ] });
+  const script = `await runs.run('one', { agent: 'pstack-explorer', model: '${selector}', task: 'PRIVATE_TASK' });`;
+  inline('recorded', script);
+  const observed = { version: 1, toolName: 'subagent_launch', toolCallId: 'recorded/1', agent: 'poteto-agent',
+    role: 'bug-fix', roleSource: 'explicit-kickoff', requestedModel: 'test/wrong:low', resolvedSelectors: [selector],
+    status: 'mismatched', reason: 'model-differs' };
+  log.result('recorded', 'subagent', { details: { 'pi-mstack/role-usage': [observed, null] }, nestedCalls: { complete: true, calls: [
+    { id: 'recorded/1', name: 'subagent_launch', status: 'ok', arguments: { agent: observed.agent, model: observed.requestedModel } },
+    { id: 'recorded/2', name: 'subagent_launch', status: 'ok', arguments: { agent: 'pstack-explorer', model: selector } },
+    { id: 'recorded/3', name: 'subagent_launch', status: 'error', arguments: { agent: 'ignored' } },
+  ] } });
+  log.add('copy', 'custom', { customType: 'pi-mstack/role-launch', data: observed });
+  inline('static', `${script}\n// runs.run('fake', {agent: 'ignored'})\nreturn runs.all([{key: 'two', agent: 'pstack-explainer', model: 'test/wrong:low'}, {key: 'dynamic', agent: 'unknown', model: choose()}]);`);
+  log.result('static', 'subagent');
+  log.call('options', 'subagent', { options: { script: "return runs.run('x', {agent: 'poteto-agent', task: `pstack-role: how explainer\\nPRIVATE_TASK`});" } });
+  log.result('options', 'subagent');
+  inline('broken', 'runs.run('); log.result('broken', 'subagent', { isError: true });
+  log.call('validate', 'subagent', { action: 'validate', workflow: true }); log.result('validate', 'subagent');
+  writeSession(parent, header('parent'), log.entries);
+  const report = await analyze(root);
+  assert.deepEqual(report.launchRequests, { single: 0, batch: 0, workflow: 4 });
+  assert.deepEqual(report.launchOutcomes, { accepted: 3, failed: 1, unresolved: 0 });
+  assert.deepEqual({ ...report.launchesByRequestedModel }, { [selector]: 2, 'test/wrong:low': 2, omitted: 1 });
+  assert.deepEqual(report.adherence, { exact: 2, mismatch: 2, omitted: 1, blocked: 0, unknown: 0 });
+  assert.equal(report.workflowLiteralRequests, 3);
+  assert.equal(report.diagnostics['workflows without child evidence'], 1);
+  assert.doesNotMatch(renderInsights(report), /PRIVATE_TASK|ignored|choose\(/);
+});
+
 test('insights normalizes shell failures, matches results on ancestry, and counts observed scheduler operations', async t => {
   const { root, parent } = fixture(t);
   const log = transcript();
@@ -168,7 +285,7 @@ test('insights normalizes shell failures, matches results on ancestry, and count
   assert.deepEqual(report.tools.read, { calls: 1, results: 0, errors: 0, retries: 0, unmatched: 2 });
   assert.deepEqual({ ...report.errorCategories }, { 'command timeout': 1, 'nonzero exit': 1, other: 1 });
   assert.equal(report.bashTimeouts, 1);
-  assert.equal(report.sleepPolls, 2);
+  assert.equal(report.sleepPolls, 1);
   assert.equal(report.diagnostics['nested tool records'], 1);
   assert.equal(report.diagnostics['incomplete nested tool metadata'], 1);
   assert.equal(report.diagnostics['calls without terminal results'], 1);
