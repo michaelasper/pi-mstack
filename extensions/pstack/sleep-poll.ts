@@ -5,7 +5,7 @@ export type RequestedMode = SleepPollMode | 'invalid';
 export type Tools = ReturnType<ExtensionAPI['getAllTools']>;
 
 export type PollMatch =
-  | { kind: 'pr-checks'; pr?: string }
+  | { kind: 'pr-checks'; pr?: string; required?: boolean; failFast?: boolean }
   | { kind: 'pr-view'; pr?: string }
   | { kind: 'run-view'; run?: string }
   | { kind: 'probe'; targetOmitted?: true }
@@ -26,6 +26,7 @@ const durationPattern = /^(\d+(?:\.\d*)?|\.\d+)([smhd])?$/;
 const assignmentNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const targetChangingEnvVars = new Set(['GH_REPO', 'GH_HOST', 'GH_CONFIG_DIR', 'GIT_DIR', 'GIT_WORK_TREE']);
 const directoryChangingCommands = new Set(['cd', 'pushd', 'popd']);
+const exportStyleCommands = new Set(['export', 'declare', 'typeset', 'local', 'unset']);
 const shellPrefixes = new Set(['if', 'then', 'elif', 'else', 'fi', '!', 'time']);
 const unitSeconds: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
@@ -176,22 +177,82 @@ function skipBraceGroup(input: string, start: number): number {
   return depth === 0 ? i : -1;
 }
 
-function readAnsiCQuoted(input: string, start: number): { text: string; next: number } | undefined {
+const ansiCSimpleEscapes: Record<string, string> = {
+  a: '\x07',
+  b: '\x08',
+  e: '\x1b',
+  E: '\x1b',
+  f: '\x0c',
+  n: '\n',
+  r: '\r',
+  t: '\t',
+  v: '\x0b',
+  '\\': '\\',
+  "'": "'",
+  '"': '"',
+  '?': '?',
+};
+
+function readAnsiCQuoted(input: string, start: number): { text: string | undefined; next: number } | undefined {
   let i = start;
   const parts: string[] = [];
+  let unknown = false;
   while (i < input.length) {
     const ch = input[i];
     if (ch === '\\') {
       if (i + 1 >= input.length) return undefined;
-      parts.push(input[i + 1]);
+      const esc = input[i + 1];
+      const simple = ansiCSimpleEscapes[esc];
+      if (simple !== undefined) {
+        parts.push(simple);
+        i += 2;
+        continue;
+      }
+      if (esc >= '0' && esc <= '7') {
+        const match = /^[0-7]{1,3}/.exec(input.slice(i + 1, i + 4));
+        const digits = match![0];
+        const code = Number.parseInt(digits, 8);
+        if (code >= 1 && code <= 127) {
+          parts.push(String.fromCharCode(code));
+        } else {
+          unknown = true;
+        }
+        i += 1 + digits.length;
+        continue;
+      }
+      if (esc === 'x') {
+        const match = /^[0-9a-fA-F]{1,2}/.exec(input.slice(i + 2, i + 4));
+        if (match) {
+          const code = Number.parseInt(match[0], 16);
+          if (code >= 1 && code <= 127) {
+            parts.push(String.fromCharCode(code));
+          } else {
+            unknown = true;
+          }
+          i += 2 + match[0].length;
+        } else {
+          unknown = true;
+          i += 2;
+        }
+        continue;
+      }
+      unknown = true;
       i += 2;
       continue;
     }
-    if (ch === "'") return { text: parts.join(''), next: i + 1 };
+    if (ch === "'") return { text: unknown ? undefined : parts.join(''), next: i + 1 };
     parts.push(ch);
     i++;
   }
   return undefined;
+}
+
+function extractAssignmentNameFromPrefix(text: string): string | undefined {
+  const eq = text.indexOf('=');
+  if (eq <= 0) return undefined;
+  const rawName = text.slice(0, eq);
+  const name = rawName.endsWith('+') ? rawName.slice(0, -1) : rawName;
+  return assignmentNamePattern.test(name) ? name : undefined;
 }
 
 function readWord(input: string, start: number): { token: WordToken; next: number } | undefined {
@@ -200,10 +261,18 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
   const literal: string[] = [];
   let isBare = true;
   let isLiteral = true;
+  let staticPrefixBeforeDynamic: string | undefined;
   let hasDynamic = false;
   let isAssignment = false;
   let assignmentName: string | undefined;
   let sawEquals = false;
+
+  const markNonLiteral = () => {
+    if (isLiteral) {
+      staticPrefixBeforeDynamic = literal.join('');
+      isLiteral = false;
+    }
+  };
 
   while (i < input.length && !isBoundaryChar(input[i])) {
     const ch = input[i];
@@ -242,7 +311,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
           break;
         }
         if (inner === '$') {
-          isLiteral = false;
+          markNonLiteral();
           hasDynamic = true;
           if (input[i + 1] === '(') {
             const next = skipParenGroup(input, i + 2);
@@ -258,7 +327,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
           continue;
         }
         if (inner === '`') {
-          isLiteral = false;
+          markNonLiteral();
           hasDynamic = true;
           const next = skipBacktick(input, i + 1);
           if (next === -1) return undefined;
@@ -275,7 +344,11 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       isBare = false;
       const res = readAnsiCQuoted(input, i + 2);
       if (!res) return undefined;
-      literal.push(res.text);
+      if (res.text === undefined) {
+        markNonLiteral();
+      } else {
+        literal.push(res.text);
+      }
       i = res.next;
       continue;
     }
@@ -293,7 +366,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
     }
     if (ch === '$') {
       isBare = false;
-      isLiteral = false;
+      markNonLiteral();
       hasDynamic = true;
       if (input[i + 1] === '(') {
         const next = skipParenGroup(input, i + 2);
@@ -310,7 +383,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
     }
     if (ch === '`') {
       isBare = false;
-      isLiteral = false;
+      markNonLiteral();
       hasDynamic = true;
       const next = skipBacktick(input, i + 1);
       if (next === -1) return undefined;
@@ -320,7 +393,8 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
     if (ch === '=' && !sawEquals) {
       sawEquals = true;
       if (isBare) {
-        const name = raw.join('');
+        const rawName = raw.join('');
+        const name = rawName.endsWith('+') ? rawName.slice(0, -1) : rawName;
         if (assignmentNamePattern.test(name)) {
           isAssignment = true;
           assignmentName = name;
@@ -335,6 +409,12 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
   if (i === start) return undefined;
 
   const lit = isLiteral ? literal.join('') : undefined;
+  if (assignmentName === undefined) {
+    const prefix = lit ?? staticPrefixBeforeDynamic;
+    if (prefix !== undefined) {
+      assignmentName = extractAssignmentNameFromPrefix(prefix);
+    }
+  }
   return {
     token: {
       kind: 'word',
@@ -650,7 +730,7 @@ const ghSafeTargetOptions: Record<'pr-checks' | 'pr-view' | 'run-view', {
   },
   'run-view': {
     noArgLong: new Set(['--exit-status', '--log', '--log-failed', '--verbose', '--web']),
-    valueLong: new Set(['--attempt', '--job', '--json', '--jq', '--template']),
+    valueLong: new Set(['--json', '--jq', '--template']),
     noArgShort: new Set(['v', 'w']),
     valueShort: new Set(['q', 't']),
   },
@@ -660,6 +740,8 @@ function classifyGhTargetCommand(kind: 'pr-checks' | 'pr-view' | 'run-view', wor
   const opts = ghSafeTargetOptions[kind];
   const positionals: string[] = [];
   let endOfFlags = false;
+  let required = false;
+  let failFast = false;
 
   for (let i = 3; i < words.length; i++) {
     const arg = words[i].literal;
@@ -673,6 +755,10 @@ function classifyGhTargetCommand(kind: 'pr-checks' | 'pr-view' | 'run-view', wor
       const name = eq === -1 ? arg : arg.slice(0, eq);
       if (opts.noArgLong.has(name)) {
         if (eq !== -1) return { kind: 'probe', targetOmitted: true };
+        if (kind === 'pr-checks') {
+          if (name === '--required') required = true;
+          else if (name === '--fail-fast') failFast = true;
+        }
         continue;
       }
       if (opts.valueLong.has(name)) {
@@ -710,9 +796,23 @@ function classifyGhTargetCommand(kind: 'pr-checks' | 'pr-view' | 'run-view', wor
   if (positionals.length === 1) {
     const id = positionals[0];
     if (!decimalIdPattern.test(id)) return { kind: 'probe', targetOmitted: true };
-    if (kind === 'pr-checks') return { kind: 'pr-checks', pr: id };
+    if (kind === 'pr-checks') {
+      return {
+        kind: 'pr-checks',
+        pr: id,
+        ...(required ? { required: true } : {}),
+        ...(failFast ? { failFast: true } : {}),
+      };
+    }
     if (kind === 'pr-view') return { kind: 'pr-view', pr: id };
     return { kind: 'run-view', run: id };
+  }
+  if (kind === 'pr-checks') {
+    return {
+      kind: 'pr-checks',
+      ...(required ? { required: true } : {}),
+      ...(failFast ? { failFast: true } : {}),
+    };
   }
   return { kind };
 }
@@ -868,11 +968,29 @@ function isDirectoryChangingCommand(words: readonly WordToken[]): boolean {
   return false;
 }
 
+function hasTargetChangingExportArg(args: readonly WordToken[]): boolean {
+  for (const token of args) {
+    if (token.assignmentName !== undefined) {
+      if (targetChangingEnvVars.has(token.assignmentName)) return true;
+      continue;
+    }
+    if (token.literal !== undefined) {
+      if (targetChangingEnvVars.has(token.literal)) return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 function isTargetContextSetterCommand(words: readonly WordToken[]): boolean {
   if (isDirectoryChangingCommand(words)) return true;
   const head = words[0]?.literal;
-  if (head === 'export' || head === 'declare' || head === 'typeset' || head === 'local') {
-    return hasTargetChangingAssignment(words.slice(1));
+  const isBuiltinPrefix = head === 'builtin' || head === 'command';
+  const cmd = isBuiltinPrefix ? words[1]?.literal : head;
+  const argStart = isBuiltinPrefix ? 2 : 1;
+  if (cmd !== undefined && exportStyleCommands.has(cmd)) {
+    return hasTargetChangingExportArg(words.slice(argStart));
   }
   return false;
 }
@@ -1106,7 +1224,12 @@ export function monitorAvailability(tools: Tools, active: ReadonlySet<string>): 
 function formatGuidance(match: PollMatch): string {
   const onDone = 'Inspect the completed checks and continue.';
   if (match.kind === 'pr-checks') {
-    const command = match.pr ? `gh pr checks ${match.pr} --watch --interval 10` : 'gh pr checks --watch --interval 10';
+    const parts = ['gh pr checks'];
+    if (match.pr) parts.push(match.pr);
+    parts.push('--watch', '--interval 10');
+    if (match.required) parts.push('--required');
+    if (match.failFast) parts.push('--fail-fast');
+    const command = parts.join(' ');
     const payload = JSON.stringify({ command, onDone, timeout: 0 });
     return `Shell sleep polling detected. Use MonitorCreate(${payload}) and end the turn. For a real fixed delay, append \`# pstack:allow-sleep\`.`;
   }

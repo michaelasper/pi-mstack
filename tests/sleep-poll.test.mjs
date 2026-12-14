@@ -74,6 +74,17 @@ test('detectSleepPoll matches positive sleep-plus-probe and loop patterns', () =
   assert.deepEqual(detectSleepPoll("sleep 30; GH_TOKEN='secret-val' gh pr checks 42"), { kind: 'pr-checks', pr: '42' });
   assert.deepEqual(detectSleepPoll('GH_TOKEN="$TOKEN" sleep 5; gh pr checks 42'), { kind: 'pr-checks', pr: '42' });
   assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 42 --json bucket'), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 42 --required'), { kind: 'pr-checks', pr: '42', required: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks --required'), { kind: 'pr-checks', required: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 42 --required --fail-fast'), { kind: 'pr-checks', pr: '42', required: true, failFast: true });
+  assert.deepEqual(detectSleepPoll("bash -c $'sleep 30\\ngh pr checks 42'"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("bash -c $'sleep 30\\t&&\\tgh pr checks 42'"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\61\\62'"), { kind: 'pr-checks', pr: '12' });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\x34\\x32'"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("echo $'\\z'; sleep 30; gh pr checks 42"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("export 'GH_TOKEN=secret'; sleep 30; gh pr checks 42"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll('export "GH_TOKEN=$TOKEN"; sleep 30; gh pr checks 42'), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("'GH_REPO=org/other'; sleep 30; gh pr checks 42"), { kind: 'pr-checks', pr: '42' });
 
   assert.deepEqual(detectSleepPoll('until gh pr checks; do sleep 5; done'), { kind: 'loop' });
   assert.deepEqual(detectSleepPoll('while true; do sleep 10; done'), { kind: 'loop' });
@@ -100,6 +111,18 @@ test('detectSleepPoll returns first match, enforces 20-digit ID limit, and flags
   assert.deepEqual(detectSleepPoll('sleep 30; GH_HOST=ghe.example.test gh pr checks 42'), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('GH_REPO=org/other; sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('export GH_REPO=org/other && sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("export 'GH_REPO=org/other'; sleep 30; gh pr checks 42"), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('export "GH_REPO=org/other"; sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('export "GH_REPO=$OTHER"; sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("declare -x 'GH_REPO=org/other'; sleep 30; gh pr checks 42"), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('export "$VAR"; sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh run view 99 --attempt 1'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh run view 99 -a 1'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh run view 99 --job 456'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\u0034\\u0032'"), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\z42'"), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\200'"), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll("sleep 30; gh pr checks $'\\0'"), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('cd ../other && sleep 30; gh pr checks 42'), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('pushd ../other && sleep 30; gh run view 99'), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('cd ../other && sleep 30; gh pr checks'), { kind: 'probe', targetOmitted: true });
@@ -136,6 +159,8 @@ test('detectSleepPoll rejects non-polling delays, unrelated commands, heredocs, 
   assert.equal(detectSleepPoll('sleep 5; curl --unknown-flag https://example.test/health'), undefined);
   assert.equal(detectSleepPoll('sleep 5; curl -s'), undefined);
   assert.equal(detectSleepPoll('sleep 30; "GH_TOKEN=secret" gh pr checks 42'), undefined);
+  assert.equal(detectSleepPoll("sleep 30; 'GH_REPO=org/other' gh pr checks 42"), undefined);
+  assert.equal(detectSleepPoll("bash -c $'sleep 30\\z\\ngh pr checks 42'"), undefined);
   assert.equal(detectSleepPoll('cat <(printf ok)'), undefined);
   assert.equal(detectSleepPoll('tee >(cat)'), undefined);
   assert.equal(detectSleepPoll('sleep 30; gh pr checks 123 <(printf ok)'), undefined);
@@ -238,15 +263,42 @@ test('guard registers flag, validates modes, and handles warn/block lifecycle cl
   for (const [id, command, leaked] of [
     ['b1c2', 'sleep 30; GH_REPO=org/other gh pr checks 42', 'org/other'],
     ['b1c3', 'cd ../other && sleep 30; gh pr checks 42', '../other'],
+    ['b1c4', "export 'GH_REPO=org/other'; sleep 30; gh pr checks 42", 'org/other'],
+    ['b1c5', 'sleep 30; gh run view 99 --attempt 1', '99'],
+    ['b1c6', 'sleep 30; gh run view 99 --job 456', '456'],
+    ['b1c7', "sleep 30; gh pr checks $'\\z42'", 'z42'],
   ]) {
     const res = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: id, toolName: 'bash', input: { command } });
     assert.equal(res?.block, true);
     assert.match(res?.reason ?? '', /Example: MonitorCreate\(/);
     assert.match(res?.reason ?? '', /supply the original target/);
     assert.equal(res?.reason.includes('Use MonitorCreate('), false);
+    assert.equal(res?.reason.includes('gh run watch'), false);
     assert.equal(res?.reason.includes('42'), false);
     assert.equal(res?.reason.includes(leaked), false);
   }
+
+  const blockedRequired = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d0', toolName: 'bash', input: { command: 'sleep 30; gh pr checks 42 --required' } });
+  assert.equal(blockedRequired?.block, true);
+  assert.match(blockedRequired?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedRequired?.reason ?? '', /gh pr checks 42 --watch --interval 10 --required/);
+  assert.equal(blockedRequired?.reason.includes('Example:'), false);
+
+  const blockedRequiredDefault = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d1', toolName: 'bash', input: { command: 'sleep 30; gh pr checks --required --fail-fast' } });
+  assert.equal(blockedRequiredDefault?.block, true);
+  assert.match(blockedRequiredDefault?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedRequiredDefault?.reason ?? '', /gh pr checks --watch --interval 10 --required --fail-fast/);
+
+  const blockedAnsiCWrapper = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d2', toolName: 'bash', input: { command: "bash -c $'sleep 30\\ngh pr checks 42'" } });
+  assert.equal(blockedAnsiCWrapper?.block, true);
+  assert.match(blockedAnsiCWrapper?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedAnsiCWrapper?.reason ?? '', /gh pr checks 42 --watch --interval 10/);
+
+  const blockedAnsiCOctal = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d3', toolName: 'bash', input: { command: "sleep 30; gh pr checks $'\\61\\62'" } });
+  assert.equal(blockedAnsiCOctal?.block, true);
+  assert.match(blockedAnsiCOctal?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedAnsiCOctal?.reason ?? '', /gh pr checks 12 --watch --interval 10/);
+  assert.equal(blockedAnsiCOctal?.reason.includes('6162'), false);
 
   const blockedPreservedId = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d', toolName: 'bash', input: { command: 'sleep 30; GH_TOKEN="$TOKEN" gh pr checks 42' } });
   assert.equal(blockedPreservedId?.block, true);
