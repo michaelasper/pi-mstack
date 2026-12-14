@@ -15,6 +15,7 @@ import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
+import { runInsights } from './insights.ts';
 import { formatRoleUsageSummary, registerRoleUsage, roleLaunchGuidance, summarizeBranchRoleUsage } from './role-usage.ts';
 import { formatModeStatus, playbookSectionKey, playbookSelectionInstruction, registerPlaybook } from './playbook.ts';
 
@@ -189,9 +190,13 @@ export default function pstack(pi: ExtensionAPI) {
     sections['pi-mstack-role-data'] = table + '\n' + roleLaunchGuidance + '\n' + policyStatus(pi.getSettings(), ctx.isProjectTrusted(), table);
   });
   pi.registerCommand('pstack', {
-    description: 'Report diagnostics or roles --usage, or set default mode with default on/off.',
+    description: 'Report diagnostics, roles --usage, or local usage (insights), or set default mode with default on/off.',
     handler: async (args, ctx) => {
       const arg = args.trim();
+      if (/^insights(?:\s|$)/.test(arg)) {
+        if (ownsResources(ctx)) await runInsights(arg.slice('insights'.length), ctx, getAgentDir(), (message, error) => report(ctx, message, error));
+        return;
+      }
       const usage = () => formatRoleUsageSummary(summarizeBranchRoleUsage(ctx.sessionManager.getBranch()));
       if (/^roles(?:\s|$)/.test(arg)) {
         if (/^roles\s+--usage$/.test(arg)) report(ctx, usage());

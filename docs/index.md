@@ -19,6 +19,7 @@ Choose a page for what you need now. The user documentation follows [Diátaxis](
 - [Maintenance commands, acceptance schema, and retained state](reference/maintenance.md).
 - [Repository grounding and native acceptance](reference/grounding.md).
 - [Local explorer and worker agent defaults](reference/local-agents.md).
+- [Local session insights: metrics, privacy, and suggestions](reference/insights.md).
 - [Saved plans and optional idle compaction](reference/plans.md).
 - [Compatibility and capability limits](reference/compatibility.md).
 - [Version policy, release commands, and CI](reference/releases.md).
