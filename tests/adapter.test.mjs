@@ -49,6 +49,19 @@ test('packed adapter, mode, and worker agree on verified packaged versus fallbac
     for (const name of packagedAgents) assert.ok(doc.includes(name), name);
     assert.match(doc, /Read <(?:absolute-Poteto-Mode-directory|path)>\/worker\.md before anything else\./);
   }
+  for (const name of packagedAgents) {
+    const agentText = readFileSync(join(artifact.packageRoot, 'generated/agents', `${name}.md`), 'utf8');
+    assert.doesNotMatch(agentText, /already supplied below; do not reread `worker\.md`\./, name);
+    assert.match(agentText, /by default do not reread `worker\.md`, unless the kickoff begins with `Read <path>\/worker\.md before anything else\.`/, name);
+  }
+  for (const name of ['poteto-agent', 'comment-sicko']) {
+    const section = adapter.match(new RegExp(`### ${name}\\n\\n([\\s\\S]*?)(?=\\n### |\\n## |$)`))?.[1] ?? '';
+    assert.ok(section.length > 0, `missing adapter section ${name}`);
+    assert.doesNotMatch(section, /when shadowed, overridden\b/, name);
+    assert.match(section, /Task kickoff rule/, name);
+    assert.match(section, /non-prompt overrides such as model or tools preserve the embedded prompt/, name);
+    assert.match(section, /prompt-replaced \(via agentOverrides\.systemPrompt\)/, name);
+  }
   assert.match(adapter, /agentOverrides\.systemPrompt/);
   assert.match(mode, /agentOverrides\.systemPrompt/);
   assert.match(mode, /Read each principle leaf|Read the leaf skill in full/);

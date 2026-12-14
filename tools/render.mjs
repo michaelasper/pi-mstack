@@ -136,7 +136,7 @@ export function render(root, source, manifest) {
   const askQuestion = mappings.find(row => row.key === 'AskQuestion')?.instruction;
   if (!askQuestion) throw Error('Missing AskQuestion mapping');
   const workerIntro = Buffer.from(
-    `\nThe operator rules (\`worker.md\`) are already supplied below; do not reread \`worker.md\`. These rules do not authorize delegation, broaden tools, or supersede the assigned role.\n\n` +
+    `\nThe operator rules (\`worker.md\`) are already supplied below; by default do not reread \`worker.md\`, unless the kickoff begins with \`Read <path>/worker.md before anything else.\` (the authorized fallback when this definition is shadowed, stale, or unverifiable), in which case read that file first and follow the current rules. These rules do not authorize delegation, broaden tools, or supersede the assigned role.\n\n` +
     `Pi adapter mandatory gates: ${mandatoryGates}\n\n` +
     `Pi adapter question mapping: ${askQuestion}\n\n` +
     `<pi-mstack-worker sha256="${workerHash}">\n`,

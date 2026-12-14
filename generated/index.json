@@ -1,7 +1,7 @@
 [
   {
     "path": "agents/comment-sicko.md",
-    "sha256": "ae6e5b2ee4015605088c130f8f5c5aa35b3bc18f36eee8650015e41e2371f07f",
+    "sha256": "c83a012ae947f18948726d602f0ac7ce8d584f223279739dbc5147d0e1cd7e31",
     "gitMode": "100644",
     "sourceHash": "0fb37221ab2a9159714d38f1528898e82b9758b5750f244bbe2e575bb593a1de",
     "adapterId": "exact:agents/comment-sicko.md",
@@ -12,7 +12,7 @@
   },
   {
     "path": "agents/poteto-agent.md",
-    "sha256": "e1e128a09be5fb5a6ab49c27a5d58f11fd98c90539e379cd12dc778031e934fe",
+    "sha256": "a96299e49929a44748237994c325ae54a9eb3baac1d5c3b28ec60333e1c823cc",
     "gitMode": "100644",
     "sourceHash": "369065b46c217a5898cb1a400652c3399449252f4d5dbf8937eb8d4922d3cf6b",
     "adapterId": "exact:agents/poteto-agent.md",
@@ -23,7 +23,7 @@
   },
   {
     "path": "agents/pstack-explainer.md",
-    "sha256": "91762eae427e237ea410a27fbb084ae9ea833a970026ec71c1941802f294f5ae",
+    "sha256": "233b0571a1645d85299d46b41bc475a6da78570f4e1510e151b9f5a1b3a7bf2f",
     "gitMode": "100644",
     "sourceHash": "3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694",
     "adapterId": "local-grounding-agent",
@@ -34,7 +34,7 @@
   },
   {
     "path": "agents/pstack-explorer.md",
-    "sha256": "95ffc8345627550f4c405fb0b448a196b04e09badb240dd186adf35e50b2054b",
+    "sha256": "d51f3b6acc9fcdd9fef1abfeb28a0daab1e1eeb586d0a2b144cd7cdd6d2f0c99",
     "gitMode": "100644",
     "sourceHash": "385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2",
     "adapterId": "local-grounding-agent",
@@ -45,7 +45,7 @@
   },
   {
     "path": "agents/pstack-local-explorer.md",
-    "sha256": "9355f5c752757322327820e5daf135b02f63d09815bebd8cbaa65e454a96531a",
+    "sha256": "ac64a48a6554fcd5fe3166ab232a07cab3ba22e7bd962df88d237c45fd2741b2",
     "gitMode": "100644",
     "sourceHash": "789a1c2e487c4f75df1145f3bdcaa4eff05a84ecc370567e530b47922fb18565",
     "adapterId": "local-general-agent",
@@ -56,7 +56,7 @@
   },
   {
     "path": "agents/pstack-local-worker.md",
-    "sha256": "c8604c23f60c33327a82a09689adc3d02527062f97a1fdad80edd1583e7e870d",
+    "sha256": "28ffcde1a7d8f8404b813dc327f6e1d8e7ea9920219b767f6458f34f770761a2",
     "gitMode": "100644",
     "sourceHash": "963e79d6c26d76ec73ac286a7c3880d73a534d00313f0efa6fb7c26c828fa815",
     "adapterId": "local-general-agent",
@@ -67,16 +67,16 @@
   },
   {
     "path": "docs/harness/pi.md",
-    "sha256": "a7aa33a8b396bea758fa957d635f9fce54aa0623653148be8f2974f768718e85",
+    "sha256": "314f24d2761cd2de098c503cd739648ad75290aba095d01fce811ff6c9f171dd",
     "gitMode": "100644",
-    "sourceHash": "9fa4e40f5dc81273276cf57467914095871d369107c2ad7e06067b1d6ebac4bc",
+    "sourceHash": "2943fd8956a3f1a2e1d9e0e51343867228b39ac87c8b9fd470dd5a8983847dc4",
     "adapterId": "mapping-registry"
   },
   {
     "path": "host-coverage.json",
     "sha256": "81c30711d87c6321e6ca1ec5318025ae8efd1870f7e3d48f8522a27e28648839",
     "gitMode": "100644",
-    "sourceHash": "9fa4e40f5dc81273276cf57467914095871d369107c2ad7e06067b1d6ebac4bc",
+    "sourceHash": "2943fd8956a3f1a2e1d9e0e51343867228b39ac87c8b9fd470dd5a8983847dc4",
     "adapterId": "scanner"
   },
   {

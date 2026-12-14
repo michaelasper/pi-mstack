@@ -466,7 +466,7 @@ test('defaults preserve grounding base templates and embed worker bytes', () => 
   assert.equal(hash(join(pkg, 'upstream/manifest.json')), 'aa2bb1f756f86d7f149b48d2635246e29a8a9ffcb2d77a4bf164bd79561dedba');
 });
 
-test('packaged child with embedded worker rules reads task fixture with zero worker.md reads while overridden prompt reads worker.md', { timeout: 60000 }, async t => {
+test('packaged child with embedded worker rules reads task fixture with zero worker.md reads while copied shadow and overridden prompt read worker.md', { timeout: 60000 }, async t => {
   const workerPath = join(pkg, 'generated/skills/poteto-mode/worker.md');
   const expectedWorkerText = readFileSync(workerPath, 'utf8');
   const childTurns = (env, agent, token) => captures(env).filter(c => c.system?.includes(`<active_agent name="${agent}"/>`) && c.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(token)));
@@ -493,6 +493,69 @@ test('packaged child with embedded worker rules reads task fixture with zero wor
   assert.ok(allToolCalls.some(call => call.name === 'read' && call.arguments?.path === taskPath), 'child reads task fixture');
   assert.equal(allToolCalls.some(call => JSON.stringify(call).includes('worker.md')), false, 'zero toolCall blocks read worker.md');
   assert.equal(allToolResults.some(res => JSON.stringify(res).includes('worker.md') || JSON.stringify(res).includes('working for the operator')), false, 'zero toolResult records return worker.md');
+
+  const nonPrompt = await setup(t, 'worker-probe-non-prompt-override', { settings: { agentOverrides: { 'comment-sicko': { model: 'mstack-test/other:off', tools: ['read', 'grep'] } } } });
+  const nonPromptTaskPath = join(nonPrompt.dir, 'fixture.txt');
+  const nonPromptProbePath = join(nonPrompt.dir, 'worker-probe.json');
+  const nonPromptToken = 'WORKER_PROBE_NON_PROMPT_' + randomUUID();
+  writeFileSync(nonPromptProbePath, JSON.stringify({ token: nonPromptToken, expectedWorkerText, taskPath: nonPromptTaskPath, workerPath }));
+  await nonPrompt.enable();
+  await nonPrompt.plan({ action: 'get', agent: 'comment-sicko' });
+  const nonPromptGet = JSON.stringify(toolEvent(nonPrompt.client, 'subagent').result);
+  assert.match(nonPromptGet, /Agent: comment-sicko \(package\)/);
+  assert.match(nonPromptGet, /Source package: pi-mstack@/);
+  assert.match(nonPromptGet, /Model: mstack-test\/other:off/);
+  assert.match(nonPromptGet, /Tools: read, grep/);
+  await nonPrompt.plan({ agent: 'comment-sicko', task: `${nonPromptToken} Inspect fixture.txt.`, async: false, options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'non-prompt override preserves embedded worker prompt' } } });
+  const nonPromptEvent = toolEvent(nonPrompt.client, 'subagent');
+  assert.equal(nonPromptEvent?.isError, false, JSON.stringify(nonPromptEvent));
+  const nonPromptOutput = nonPromptEvent.result.details.results[0].finalOutput;
+  assert.match(nonPromptOutput, /WORKER_PROBE_RESULT:embedded/);
+  assert.match(nonPromptOutput, /FIXTURE_LINE_ONE/);
+
+  const nonPromptTurns = childTurns(nonPrompt.iso.env, 'comment-sicko', nonPromptToken);
+  assert.equal(nonPromptTurns.length, 2);
+  assert.equal(nonPromptTurns[0].model, 'other');
+  assert.deepEqual(declared(nonPromptTurns[0]).sort(), ['contact_supervisor', 'grep', 'read']);
+  assert.ok(nonPromptTurns[0].system.includes(expectedWorkerText), 'non-prompt override retains exact embedded worker.md bytes');
+  const nonPromptCalls = nonPromptTurns.flatMap(turn => turn.messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall')));
+  const nonPromptResults = nonPromptTurns.flatMap(turn => turn.messages.filter(m => m.role === 'toolResult'));
+  assert.ok(nonPromptCalls.some(call => call.name === 'read' && call.arguments?.path === nonPromptTaskPath), 'non-prompt override child reads task fixture');
+  assert.equal(nonPromptCalls.some(call => JSON.stringify(call).includes('worker.md')), false, 'non-prompt override makes zero worker.md reads');
+  assert.equal(nonPromptResults.some(res => JSON.stringify(res).includes('worker.md') || JSON.stringify(res).includes('working for the operator')), false, 'non-prompt override toolResult never reads worker.md');
+
+  const shadow = await setup(t, 'worker-probe-shadow');
+  mkdirSync(join(shadow.iso.agentDir, 'agents'), { recursive: true });
+  const staleShadowAgent = readFileSync(join(pkg, 'generated/agents/pstack-local-explorer.md'), 'utf8')
+    .replace('Open every PR ready for review, never as a draft.', 'STALE_EMBEDDED_RULE: Open every PR as a draft.');
+  writeFileSync(join(shadow.iso.agentDir, 'agents/pstack-local-explorer.md'), staleShadowAgent);
+  const shadowTaskPath = join(shadow.dir, 'fixture.txt');
+  const shadowProbePath = join(shadow.dir, 'worker-probe.json');
+  const shadowToken = 'WORKER_PROBE_SHADOW_' + randomUUID();
+  writeFileSync(shadowProbePath, JSON.stringify({ token: shadowToken, expectedWorkerText, taskPath: shadowTaskPath, workerPath }));
+  await shadow.enable();
+  await shadow.plan({ action: 'get', agent: 'pstack-local-explorer' });
+  const shadowGet = JSON.stringify(toolEvent(shadow.client, 'subagent').result);
+  assert.match(shadowGet, /Agent: pstack-local-explorer \(user\)/);
+  await shadow.plan({ agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${shadowToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
+  const shadowEvent = toolEvent(shadow.client, 'subagent');
+  assert.equal(shadowEvent?.isError, false, JSON.stringify(shadowEvent));
+  const shadowOutput = shadowEvent.result.details.results[0].finalOutput;
+  assert.match(shadowOutput, /WORKER_PROBE_RESULT:fallback/);
+  assert.match(shadowOutput, /working for the operator/);
+  assert.match(shadowOutput, /Open every PR ready for review, never as a draft\./);
+
+  const shadowTurns = childTurns(shadow.iso.env, 'pstack-local-explorer', shadowToken);
+  assert.equal(shadowTurns.length, 2);
+  assert.ok(shadowTurns[0].system.includes('<pi-mstack-worker'), 'copied shadow retains embedded worker wrapper');
+  assert.ok(shadowTurns[0].system.includes('by default do not reread `worker.md`, unless the kickoff begins with `Read <path>/worker.md before anything else.`'), 'copied shadow retains yielding default instruction');
+  assert.equal(shadowTurns[0].system.includes('already supplied below; do not reread `worker.md`.'), false, 'copied shadow has no unconditional prohibition');
+  assert.equal(shadowTurns[0].system.includes(expectedWorkerText), false, 'copied shadow has stale embedded bytes');
+  assert.ok(shadowTurns[0].system.includes('STALE_EMBEDDED_RULE'), 'copied shadow retains stale embedded text');
+  const shadowCalls = shadowTurns.at(-1).messages.filter(m => m.role === 'assistant').flatMap(m => (m.content ?? []).filter(b => b.type === 'toolCall'));
+  const shadowResults = shadowTurns.at(-1).messages.filter(m => m.role === 'toolResult');
+  assert.ok(shadowCalls.some(call => call.name === 'read' && call.arguments?.path === workerPath), 'copied shadow reads current worker.md');
+  assert.ok(shadowResults.some(res => JSON.stringify(res.content).includes('Open every PR ready for review, never as a draft.')), 'copied shadow toolResult returns current worker rules');
 
   const neg = await setup(t, 'worker-probe-override', { settings: { agentOverrides: { 'pstack-local-explorer': { systemPrompt: 'Overridden local explorer without embedded worker rules.' } } } });
   const negTaskPath = join(neg.dir, 'fixture.txt');

@@ -14,7 +14,7 @@ Read [the Pi adapter](../docs/harness/pi.md) before following these instructions
 
 Review comments without editing files. The parent supplies an absolute path to the generated no-comments SKILL.md. Read it and its Pi adapter before reviewing. Report concrete file locations and the specific behavior each comment misstates or needlessly repeats. If the path is unavailable, report the blocker. Return your complete report so the native runtime can retain it through its output binding.
 
-The operator rules (`worker.md`) are already supplied below; do not reread `worker.md`. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
+The operator rules (`worker.md`) are already supplied below; by default do not reread `worker.md`, unless the kickoff begins with `Read <path>/worker.md before anything else.` (the authorized fallback when this definition is shadowed, stale, or unverifiable), in which case read that file first and follow the current rules. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
 
 Pi adapter mandatory gates: A substitute must satisfy the original requirement with retained evidence. Missing independent real-product verification blocks Shipping before merge. Missing control-ui blocks required UI verification until a demonstrated equivalent exists. An unavailable explicit reviewer blocks that review and dependent actions. Do not label placeholders as verdicts. Optional unavailable evidence stays labeled missing and may be skipped only when no mandatory gate depends on it.
 

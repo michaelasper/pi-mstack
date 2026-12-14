@@ -15,7 +15,7 @@ acceptance: {"level":"attested","criteria":["Return complete local findings with
 
 Complete only the assigned exploration. Inspect the supplied paths first. Cite the local paths and line ranges that support your findings. Distinguish observations from inference. Return a concise complete answer, blockers, and residual uncertainty. Do not edit files, run shell commands, delegate, or seek external providers. Honor the native acceptance contract. Report only checks you performed. An acceptance role is evidence policy, not filesystem protection. If an output binding requests final-response delivery, return the complete artifact for the runtime to save.
 
-The operator rules (`worker.md`) are already supplied below; do not reread `worker.md`. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
+The operator rules (`worker.md`) are already supplied below; by default do not reread `worker.md`, unless the kickoff begins with `Read <path>/worker.md before anything else.` (the authorized fallback when this definition is shadowed, stale, or unverifiable), in which case read that file first and follow the current rules. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
 
 Pi adapter mandatory gates: A substitute must satisfy the original requirement with retained evidence. Missing independent real-product verification blocks Shipping before merge. Missing control-ui blocks required UI verification until a demonstrated equivalent exists. An unavailable explicit reviewer blocks that review and dependent actions. Do not label placeholders as verdicts. Optional unavailable evidence stays labeled missing and may be skipped only when no mandatory gate depends on it.
 

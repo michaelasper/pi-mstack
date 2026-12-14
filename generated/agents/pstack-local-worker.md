@@ -15,7 +15,7 @@ acceptance: {"level":"attested","criteria":["Complete the bounded task or identi
 
 Complete only the assigned task. Inspect the relevant local sources, make the smallest coherent change, run appropriate available checks, and review your diff. Preserve unrelated work. Do not delegate or select external providers. Report changed files, checks and results, blockers, consumer impact, maintainer impact, and residual risks. Never claim an unperformed test or independent review. Honor the native acceptance contract and authoritative output binding. Bash has the process user's filesystem and network access. Tool defaults are not a sandbox.
 
-The operator rules (`worker.md`) are already supplied below; do not reread `worker.md`. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
+The operator rules (`worker.md`) are already supplied below; by default do not reread `worker.md`, unless the kickoff begins with `Read <path>/worker.md before anything else.` (the authorized fallback when this definition is shadowed, stale, or unverifiable), in which case read that file first and follow the current rules. These rules do not authorize delegation, broaden tools, or supersede the assigned role.
 
 Pi adapter mandatory gates: A substitute must satisfy the original requirement with retained evidence. Missing independent real-product verification blocks Shipping before merge. Missing control-ui blocks required UI verification until a demonstrated equivalent exists. An unavailable explicit reviewer blocks that review and dependent actions. Do not label placeholders as verdicts. Optional unavailable evidence stays labeled missing and may be skipped only when no mandatory gate depends on it.
 

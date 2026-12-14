@@ -22,12 +22,12 @@
   {
     "key": "poteto-agent",
     "pattern": "poteto-agent",
-    "instruction": "Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task. Omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules; require the worker.md read line when shadowed, overridden (including agentOverrides.systemPrompt), stale, or unverifiable, or report a blocker if the path cannot be supplied. Overrides are operator choices; inspect native agent get/list metadata."
+    "instruction": "Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task, and follow the Task kickoff rule: omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules (non-prompt overrides such as model or tools preserve the embedded prompt); require the worker.md read line when shadowed, prompt-replaced (via agentOverrides.systemPrompt), stale, or unverifiable, or report a blocker if the path cannot be supplied. Overrides are operator choices; inspect native agent get/list metadata."
   },
   {
     "key": "comment-sicko",
     "pattern": "comment-sicko",
-    "instruction": "Use the native comment-sicko agent. Omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules; require the worker.md read line when shadowed, overridden, stale, or unverifiable. Inspect its actual provenance."
+    "instruction": "Use the native comment-sicko agent, and follow the Task kickoff rule: omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules (non-prompt overrides such as model or tools preserve the embedded prompt); require the worker.md read line when shadowed, prompt-replaced (via agentOverrides.systemPrompt), stale, or unverifiable. Inspect its actual provenance."
   },
   {
     "key": "readonly",
