@@ -15,6 +15,7 @@ import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
+import { runInsights } from './insights.ts';
 
 export const modeType = 'pi-mstack/mode';
 function branchMode(entries: readonly SessionEntry[]): boolean | undefined {
@@ -165,9 +166,13 @@ export default function pstack(pi: ExtensionAPI) {
     sections['pi-mstack-role-data'] = table + '\n' + policyStatus(pi.getSettings(), ctx.isProjectTrusted(), table);
   });
   pi.registerCommand('pstack', {
-    description: 'Report diagnostics, or set default mode with default on/off.',
+    description: 'Report diagnostics or local usage (insights), or set default mode with default on/off.',
     handler: async (args, ctx) => {
       const arg = args.trim();
+      if (/^insights(?:\s|$)/.test(arg)) {
+        if (ownsResources(ctx)) await runInsights(arg.slice('insights'.length), ctx, getAgentDir(), (message, error) => report(ctx, message, error));
+        return;
+      }
       if (/^default(?:\s|$)/.test(arg)) {
         if (arg === 'default') { report(ctx, `Poteto Mode default: ${defaultMode() ? 'on' : 'off'}. Use /pstack default on or /pstack default off.`); return; }
         const match = arg.match(/^default (on|off)$/);

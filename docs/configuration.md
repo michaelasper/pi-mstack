@@ -72,6 +72,7 @@ Multiline short prompts and saved defaults require version 0.2.0 or later. The a
 | `/setup-pstack` | Opens transactional setup, or reports instructions headlessly. |
 | `/setup-pstack import <path>` | Previews and replaces roles from a strict legacy layout. |
 | `/pstack doctor` | Reports mode, roles, collisions, and observable dependency tools. |
+| `/pstack insights [--days N] [--samples] [--suggest]` | Writes a private [local usage and friction report](reference/insights.md). Only confirmed suggestions send aggregate numbers to a model. |
 
 Mode requests and default-setting writes while the agent is busy are refused. No mode entry or default change is persisted and no task is queued. Retry after settlement. Short and native skill routes accept same-line and multiline tasks; the input hook normalizes them before native skill expansion, without forwarding another user message. Extension-origin messages are left untouched and do not activate persistent mode, even when an extension opts into skill expansion.
 

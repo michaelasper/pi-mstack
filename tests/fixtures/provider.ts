@@ -35,7 +35,7 @@ export default function provider(pi: ExtensionAPI) {
     streamSimple(model, context, options) {
       const stream = createAssistantMessageEventStream();
       const log = process.env.MSTACK_CAPTURE;
-      if (log) appendFileSync(log, JSON.stringify({ pid: process.pid, model: model.id, tools: pi.getActiveTools(), providerTools: getCurrentTools(context.messages), system: getCurrentSystemPrompt(context.messages), messages: context.messages }) + '\n');
+      if (log) appendFileSync(log, JSON.stringify({ pid: process.pid, model: model.id, tools: pi.getActiveTools(), providerTools: getCurrentTools(context.messages), reasoning: options?.reasoning, system: getCurrentSystemPrompt(context.messages), messages: context.messages }) + '\n');
       const usagePath = process.env.MSTACK_USAGE;
       const usage = (() => { try { return usagePath ? JSON.parse(readFileSync(usagePath, 'utf8')) as { input?: number; output?: number } : {} } catch { return {} } })();
       const message: AssistantMessage = { role: 'assistant', provider: model.provider, api: model.api, model: model.id, timestamp: Date.now(), content: [], stopReason: 'stop', usage: { input: usage.input ?? 1, output: usage.output ?? 1, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.input ?? 1) + (usage.output ?? 1), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
@@ -90,7 +90,9 @@ export default function provider(pi: ExtensionAPI) {
           const finalDir = process.env.MSTACK_CHILD_FINAL_DIR, name = agentName();
           const finalFile = finalDir && name ? `${finalDir}/${name}.txt` : undefined;
           const finalText = finalFile && existsSync(finalFile) ? readFileSync(finalFile, 'utf8') : '';
-          const output = childPlan && last?.role === 'toolResult' ? JSON.stringify(context.messages.filter(m => m.role === 'toolResult').map(m => m.content)) + (finalText ? '\n\n' + finalText : '') : text.includes('NATIVE_CHILD') ? 'native-child-retained' : 'scripted-complete';
+          const rules = process.env.MSTACK_INSIGHTS_RULES;
+          const suggestion = rules && getCurrentSystemPrompt(context.messages)?.startsWith('Suggest up to five short, general AGENTS.md rules');
+          const output = suggestion ? readFileSync(rules, 'utf8') : childPlan && last?.role === 'toolResult' ? JSON.stringify(context.messages.filter(m => m.role === 'toolResult').map(m => m.content)) + (finalText ? '\n\n' + finalText : '') : text.includes('NATIVE_CHILD') ? 'native-child-retained' : 'scripted-complete';
           message.content.push({ type: 'text', text: output });
           stream.push({ type: 'text_start', contentIndex: 0, partial: message });
           stream.push({ type: 'text_delta', contentIndex: 0, delta: output, partial: message });

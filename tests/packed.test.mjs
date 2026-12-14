@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { packed, isolated, captures, rpc } from './helpers.mjs';
@@ -86,6 +86,29 @@ function assertTask(env, packageRoot, task, native) {
     assert.ok(request.system.includes(join(packageRoot, 'generated/skills/poteto-mode/SKILL.md')));
   }
 }
+
+test('packed headless insights handles flags and cannot infer; child runtime does not register it', async t => {
+  const dir = join(artifact.dir, 'insights-headless'); mkdirSync(dir);
+  const iso = isolated(dir, artifact.packageRoot);
+  const destination = join(iso.agentDir, 'pstack/insights');
+  const run = message => {
+    const result = spawnSync(process.execPath, [cli, ...iso.args, '-p', message], { cwd: dir, env: iso.env, encoding: 'utf8', timeout: 15000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stderr;
+  };
+  assert.match(run('/pstack insights --days -1'), /Usage: \/pstack insights/);
+  assert.ok(!existsSync(destination));
+  assert.match(run('/pstack insights --days 7'), /Private report:/);
+  assert.match(run('/pstack insights --suggest'), /Private report:/);
+  const reports = readdirSync(destination).map(file => join(destination, file));
+  assert.equal(reports.length, 2);
+  assert.ok(reports.some(file => readFileSync(file, 'utf8').includes('suggestions require confirmation UI')));
+  assert.ok(reports.every(file => (statSync(file).mode & 0o777) === 0o600));
+  assert.deepEqual(captures(iso.env), []);
+  const child = rpc({ dir, ...iso, env: { ...iso.env, PI_SUBAGENT_CHILD: '1' } });
+  t.after(() => child.stop());
+  assert.ok(!(await child.send('get_commands')).commands.some(command => command.name === 'pstack'));
+});
 
 test('headless setup and bare mode toggles never infer or write config', () => {
   const dir = join(artifact.dir, 'headless'); mkdirSync(dir);
