@@ -170,6 +170,30 @@ test('classifies unresolved, inactive, hidden, nonliteral unverified, contact_su
   assert.equal(withoutSubagent.kind, 'checked');
   assert.ok(withoutSubagent.unresolved.includes('contact_supervisor'));
 
+  const withRegisteredInactivePlaceholder = checkAgentTools(
+    declaration,
+    [
+      { name: 'read', exposure: 'direct' },
+      { name: 'subagents_enable', exposure: 'direct' },
+      { name: 'contact_supervisor', exposure: 'direct' },
+    ],
+    new Set(['read', 'subagents_enable']),
+  );
+  assert.equal(withRegisteredInactivePlaceholder.kind, 'checked');
+  assert.deepEqual(withRegisteredInactivePlaceholder.inactive, []);
+  assert.equal(withRegisteredInactivePlaceholder.unresolved.includes('contact_supervisor'), false);
+
+  const withoutSubagentsInactivePlaceholder = checkAgentTools(
+    declaration,
+    [
+      { name: 'read', exposure: 'direct' },
+      { name: 'contact_supervisor', exposure: 'direct' },
+    ],
+    new Set(['read']),
+  );
+  assert.equal(withoutSubagentsInactivePlaceholder.kind, 'checked');
+  assert.deepEqual(withoutSubagentsInactivePlaceholder.inactive, ['contact_supervisor']);
+
   const lines = formatAgentChecks([check, { kind: 'unavailable', file: join(dir, 'broken.md'), reason: 'frontmatter' }]);
   const text = lines.join('\n');
   assert.match(text, /Packaged agent tools: 1 checked, 1 unavailable; current parent registry only\./);
@@ -234,4 +258,63 @@ test('traverses eligible subdirectories, enforces containment, skips symlinks/ch
   assert.deepEqual(inspectPackagedAgents(join(dir, 'does-not-exist'), new Set(), new Set()), [
     { kind: 'unavailable', file: join(dir, 'does-not-exist'), reason: 'inventory' },
   ]);
+});
+
+test('verifies only explicit agent-relative and absolute extension paths and leaves ambiguous or package sources unverified', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-agent-ext-paths-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const agentsDir = join(dir, 'agents');
+  const nestedDir = join(agentsDir, 'nested');
+  mkdirSync(nestedDir, { recursive: true });
+  writeFileSync(join(dir, 'parent-ext.ts'), 'export default function () {}\n');
+  writeFileSync(join(agentsDir, 'present-ext.ts'), 'export default function () {}\n');
+  writeFileSync(join(agentsDir, 'helper.ts'), 'export default function () {}\n');
+  writeFileSync(join(nestedDir, 'sub-helper.ts'), 'export default function () {}\n');
+  const absPresent = join(dir, 'abs-ext.ts');
+  const absMissing = join(dir, 'abs-missing.ts');
+  writeFileSync(absPresent, 'export default function () {}\n');
+
+  const declaration = parseAgentDeclaration(
+    join(agentsDir, 'agent.md'),
+    [
+      '---',
+      'name: ext-path-fixture',
+      'tools: read',
+      `subagentOnlyExtensions: ./present-ext.ts, ../parent-ext.ts, ${absPresent}, ./missing-ext.ts, ${absMissing}, helper.ts, nested/sub-helper.ts, npm:helper.js`,
+      '---',
+    ].join('\n'),
+  );
+  const check = checkAgentTools(declaration, new Set(['read']), new Set(['read']));
+  assert.equal(check.kind, 'checked');
+  assert.deepEqual(check.missingExtensions, ['./missing-ext.ts', absMissing]);
+  assert.deepEqual(check.unverified, ['helper.ts', 'nested/sub-helper.ts', 'npm:helper.js']);
+});
+
+test('handles non-string and null-toString manifest agent entries without throwing', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-agent-manifest-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const agentsDir = join(dir, 'generated', 'agents');
+  mkdirSync(agentsDir, { recursive: true });
+  writeFileSync(join(agentsDir, 'good.md'), '---\nname: good\ntools: read\n---\n');
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({ pi: { subagents: { agents: [{ toString: null }, '', '   ', './generated/agents'] } } }),
+  );
+
+  const inventory = packagedAgentDirectories(dir);
+  assert.equal(inventory.directories.length, 1);
+  assert.equal(inventory.unavailable.length, 3);
+  assert.deepEqual(
+    inventory.unavailable.map(item => item.reason),
+    ['inventory', 'inventory', 'inventory'],
+  );
+
+  const checks = inspectPackageAgents(dir, new Set(['read']), new Set(['read']));
+  const checked = checks.filter(item => item.kind === 'checked');
+  const unavailable = checks.filter(item => item.kind === 'unavailable');
+  assert.deepEqual(checked.map(item => item.agent.name), ['good']);
+  assert.equal(unavailable.length, 3);
+  const formatted = formatAgentChecks(checks).join('\n');
+  assert.match(formatted, /Packaged agent tools: 1 checked, 3 unavailable; current parent registry only\./);
+  assert.match(formatted, /package\.json#0: unavailable \(inventory\)\./);
 });

@@ -242,14 +242,7 @@ function isNonLiteralTool(entry: string): boolean {
 }
 
 function isPathExtension(entry: string): boolean {
-  return (
-    entry === '.' ||
-    entry === '..' ||
-    entry.startsWith('./') ||
-    entry.startsWith('../') ||
-    entry.startsWith('/') ||
-    /\.(?:[cm]?[jt]s)$/i.test(entry)
-  );
+  return entry.startsWith('./') || entry.startsWith('../') || isAbsolute(entry);
 }
 
 function visibleRegisteredSet(registered: ReadonlySet<string> | readonly ToolSnapshot[]): ReadonlySet<string> {
@@ -279,17 +272,18 @@ export function checkAgentTools(
       unverified.push(tool);
       continue;
     }
+    if (tool === 'contact_supervisor' && supervisorExempt) continue;
     if (visible.has(tool)) {
       if (!active.has(tool)) inactive.push(tool);
       continue;
     }
-    if (tool === 'contact_supervisor' && supervisorExempt) continue;
     unresolved.push(tool);
   }
   const defaultExists = (agentFile: string, entry: string) => {
-    if (!entry || entry.includes('\0')) return false;
+    if (!entry || entry.includes('\0') || !isPathExtension(entry)) return false;
     try {
-      return statSync(resolve(dirname(agentFile), entry), { throwIfNoEntry: false })?.isFile() === true;
+      const target = isAbsolute(entry) ? entry : resolve(dirname(agentFile), entry);
+      return statSync(target, { throwIfNoEntry: false })?.isFile() === true;
     } catch {
       return false;
     }
@@ -318,30 +312,35 @@ export function packagedAgentDirectories(root: string): { directories: string[];
   } catch {
     return { directories: [], unavailable: [{ kind: 'unavailable', file: root, reason: 'inventory' }] };
   }
+  const manifestPath = join(realRoot, 'package.json');
   let manifestEntries: unknown;
   try {
-    const pkg = JSON.parse(readFileSync(join(realRoot, 'package.json'), 'utf8')) as {
+    const pkg = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
       pi?: { subagents?: { agents?: unknown } };
     };
     manifestEntries = pkg?.pi?.subagents?.agents;
   } catch {
     return {
       directories: [],
-      unavailable: [{ kind: 'unavailable', file: join(realRoot, 'package.json'), reason: 'inventory' }],
+      unavailable: [{ kind: 'unavailable', file: manifestPath, reason: 'inventory' }],
     };
   }
   if (!Array.isArray(manifestEntries) || manifestEntries.length === 0) {
     return {
       directories: [],
-      unavailable: [{ kind: 'unavailable', file: join(realRoot, 'package.json'), reason: 'inventory' }],
+      unavailable: [{ kind: 'unavailable', file: manifestPath, reason: 'inventory' }],
     };
   }
   const directories: string[] = [];
   const unavailable: AgentToolCheck[] = [];
   const seen = new Set<string>();
-  for (const entry of manifestEntries) {
+  for (const [index, entry] of manifestEntries.entries()) {
     if (typeof entry !== 'string' || !entry.trim() || entry.includes('\0')) {
-      unavailable.push({ kind: 'unavailable', file: String(entry), reason: 'inventory' });
+      unavailable.push({
+        kind: 'unavailable',
+        file: typeof entry === 'string' && entry.trim() ? entry : `${manifestPath}#${index}`,
+        reason: 'inventory',
+      });
       continue;
     }
     let realDir: string;
@@ -410,8 +409,12 @@ export function inspectPackagedAgents(
   const directories = typeof directory === 'string' ? [directory] : directory;
   const results: AgentToolCheck[] = [];
   for (const dir of directories) {
-    if (!dir || dir.includes('\0')) {
-      results.push({ kind: 'unavailable', file: String(dir), reason: 'inventory' });
+    if (typeof dir !== 'string' || !dir || dir.includes('\0')) {
+      results.push({
+        kind: 'unavailable',
+        file: typeof dir === 'string' && dir ? dir : '<invalid-directory>',
+        reason: 'inventory',
+      });
       continue;
     }
     let realRoot: string;
