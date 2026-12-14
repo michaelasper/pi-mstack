@@ -324,7 +324,12 @@ test('installed child completes file-backed multiline brief and rejects nonexist
   assert.match(readFileSync(workerOutput, 'utf8'), /END_OF_MULTILINE_BRIEF/);
 
   const missingCwd = join(dir, 'does-not-exist-cwd');
-  for (const [label, badCwd] of [['missing', missingCwd], ['file', regularFile]]) {
+  for (const [label, badCwd, expectedMessage] of [
+    ['missing', missingCwd, /cwd does not exist/],
+    ['file', regularFile, /cwd is not a directory/],
+  ]) {
+    const beforeRecords = client.records.length;
+    const beforeCaptures = captures(iso.env).length;
     writeFileSync(
       iso.env.MSTACK_PLAN,
       JSON.stringify([
@@ -342,11 +347,15 @@ test('installed child completes file-backed multiline brief and rejects nonexist
       ]),
     );
     await client.turn(`EXECUTE_TEST_PLAN cwd-${label}`);
-    const rejected = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent').at(-1);
-    assert.equal(rejected?.isError, true, `${label} cwd must be rejected`);
-    assert.match(JSON.stringify(rejected.result), /cwd/i);
+    const turnRecords = client.records.slice(beforeRecords);
+    const subagentEnds = turnRecords.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent');
+    assert.equal(subagentEnds.length, 1, `${label} cwd turn must execute subagent once`);
+    const [rejected] = subagentEnds;
+    assert.equal(rejected.isError, true, `${label} cwd must be rejected`);
+    const text = rejected.result?.content?.map(block => block.text ?? '').join('') ?? '';
+    assert.match(text, expectedMessage);
     assert.equal(
-      captures(iso.env).some(c => JSON.stringify(c.messages).includes(`CWD_REJECTED_${label}`) && c.system?.includes('<active_agent name="pstack-local-explorer"/>')),
+      captures(iso.env).slice(beforeCaptures).some(c => JSON.stringify(c.messages).includes(`CWD_REJECTED_${label}`) && c.system?.includes('<active_agent name="pstack-local-explorer"/>')),
       false,
       `${label} cwd never triggers child provider request`,
     );

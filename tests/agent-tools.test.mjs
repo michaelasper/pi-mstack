@@ -45,7 +45,7 @@ test('parses all six shipped packaged agent declarations and verifies their exte
   assert.deepEqual(packagedAgentDirectories(repoRoot).directories, [agentsDir]);
 });
 
-test('supports pi-subagents CSV, quoted CSV, YAML block lists, deduplication, case sensitivity, and excludeTools', () => {
+test('supports pi-subagents CSV, quoted CSV, whole-quoted CSV, YAML block lists, deduplication, case sensitivity, and indented excludeTools', () => {
   const quotedCsv = parseAgentDeclaration(
     '/tmp/quoted.md',
     '---\nname: quoted-csv\ntools: "read", "bash", "read", "Read"\nexcludeTools: "bash"\n---\nbody\n',
@@ -53,17 +53,46 @@ test('supports pi-subagents CSV, quoted CSV, YAML block lists, deduplication, ca
   assert.deepEqual(quotedCsv.tools, ['read', 'Read']);
   assert.equal(quotedCsv.toolsDeclared, true);
 
+  const wholeQuotedCsv = parseAgentDeclaration(
+    '/tmp/whole-quoted.md',
+    '---\nname: whole-quoted-csv\ntools: "read, fixture_missing, bash"\nexcludeTools: "bash, grep"\nextensions: "./a.ts, ./b.ts"\nsubagentOnlyExtensions: "./c.ts", "./d.ts"\n---\n',
+  );
+  assert.deepEqual(wholeQuotedCsv.tools, ['read', 'fixture_missing']);
+  assert.deepEqual(wholeQuotedCsv.extensions, ['./a.ts', './b.ts', './c.ts', './d.ts']);
+  const wholeQuotedCheck = checkAgentTools(wholeQuotedCsv, new Set(['read']), new Set(['read']));
+  assert.equal(wholeQuotedCheck.kind, 'checked');
+  assert.deepEqual(wholeQuotedCheck.unresolved, ['fixture_missing']);
+
   const singleQuoted = parseAgentDeclaration(
     '/tmp/single.md',
-    "---\nname: single-csv\ntools: 'read', 'grep'\n---\n",
+    "---\nname: single-csv\ntools: 'read', 'grep'\nextensions: './e.ts, ./f.ts'\n---\n",
   );
   assert.deepEqual(singleQuoted.tools, ['read', 'grep']);
+  assert.deepEqual(singleQuoted.extensions, ['./e.ts', './f.ts']);
 
   const blockList = parseAgentDeclaration(
     '/tmp/block.md',
     '---\nname: block-list\ntools:\n  - read # reading tool\n  - "edit"\n  - read\n  - write\nexcludeTools:\n  - write\n---\n',
   );
   assert.deepEqual(blockList.tools, ['read', 'edit']);
+
+  const unindentedExclude = parseAgentDeclaration(
+    '/tmp/unindented-exclude.md',
+    '---\nname: unindented-exclude\ntools: read, fixture_missing\nexcludeTools:\n- fixture_missing\n- second_tool\n---\n',
+  );
+  assert.deepEqual(unindentedExclude.tools, ['read', 'fixture_missing']);
+  const unindentedExcludeCheck = checkAgentTools(unindentedExclude, new Set(['read']), new Set(['read']));
+  assert.equal(unindentedExcludeCheck.kind, 'checked');
+  assert.deepEqual(unindentedExcludeCheck.unresolved, ['fixture_missing']);
+
+  const indentedExclude = parseAgentDeclaration(
+    '/tmp/indented-exclude.md',
+    '---\nname: indented-exclude\ntools: read, fixture_missing\nexcludeTools:\n  - fixture_missing\n---\n',
+  );
+  assert.deepEqual(indentedExclude.tools, ['read']);
+  const indentedExcludeCheck = checkAgentTools(indentedExclude, new Set(['read']), new Set(['read']));
+  assert.equal(indentedExcludeCheck.kind, 'checked');
+  assert.deepEqual(indentedExcludeCheck.unresolved, []);
 
   const omitted = parseAgentDeclaration('/tmp/omitted.md', '---\nname: omitted-tools\ndescription: x\n---\n');
   assert.deepEqual(omitted.tools, []);

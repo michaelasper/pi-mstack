@@ -39,6 +39,7 @@ class AgentParseError extends Error {
 
 const NON_TOOL_SCALARS = new Set(['true', 'false', 'null']);
 const PRUNED_DISCOVERY_DIRS = new Set(['.git', 'node_modules', '.pi', 'sync-backups']);
+const LIST_FIELDS = new Set(['tools', 'excludeTools', 'extensions', 'subagentOnlyExtensions']);
 
 function parseFrontmatterFields(markdown: string): Record<string, string> {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
@@ -54,6 +55,7 @@ function parseFrontmatterFields(markdown: string): Record<string, string> {
   let pendingIndent = 0;
   let pendingScalarBlock = false;
   let pendingLines: string[] = [];
+  let skippingUnindentedList = false;
 
   const flushPending = () => {
     if (pendingKey === null) return;
@@ -76,14 +78,23 @@ function parseFrontmatterFields(markdown: string): Record<string, string> {
       if (!pendingScalarBlock && trimmed.startsWith('#')) {
         continue;
       }
-      if (indent > pendingIndent || (!pendingScalarBlock && indent === pendingIndent && /^-(?:\s|$)/.test(trimmed))) {
+      if (indent > pendingIndent) {
         pendingLines.push(line);
         continue;
       }
+      const unindentedListItem = !pendingScalarBlock && indent === pendingIndent && /^-(?:\s|$)/.test(trimmed);
       flushPending();
+      if (unindentedListItem) {
+        skippingUnindentedList = true;
+        continue;
+      }
     }
 
     if (trimmed === '' || trimmed.startsWith('#')) continue;
+    if (skippingUnindentedList) {
+      if (/^-(?:\s|$)/.test(trimmed)) continue;
+      skippingUnindentedList = false;
+    }
 
     const match = line.match(/^([\w-]+):[ \t]*(.*)$/);
     if (!match) {
@@ -91,7 +102,13 @@ function parseFrontmatterFields(markdown: string): Record<string, string> {
     }
     const [, key, rawTail] = match;
     const rawValue = rawTail.trim();
-    const isScalarBlock = rawValue === '|' || rawValue === '|-' || rawValue === '>' || rawValue === '>-';
+    const quote = rawValue[0];
+    const isListField = LIST_FIELDS.has(key);
+    // `"read", "bash"` starts and ends with a quote, but it is a list; keep item quotes for splitting.
+    const quotedList = isListField && (quote === '"' || quote === "'") && (rawValue.includes(`${quote},`) || rawValue.includes(`, ${quote}`));
+    const isQuoted = isListField && !quotedList && (quote === '"' || quote === "'") && rawValue.length >= 2 && rawValue.endsWith(quote);
+    const value = isQuoted ? rawValue.slice(1, -1) : rawValue;
+    const isScalarBlock = !isQuoted && (rawValue === '|' || rawValue === '|-' || rawValue === '>' || rawValue === '>-');
 
     if (key === 'name') {
       if (!rawValue || isScalarBlock) {
@@ -108,13 +125,13 @@ function parseFrontmatterFields(markdown: string): Record<string, string> {
       continue;
     }
 
-    if (rawValue === '' || isScalarBlock) {
+    if (value === '' || isScalarBlock) {
       pendingKey = key;
       pendingIndent = indent;
       pendingScalarBlock = isScalarBlock;
       pendingLines = [];
     } else {
-      fields[key] = rawValue;
+      fields[key] = value;
     }
   }
   flushPending();
