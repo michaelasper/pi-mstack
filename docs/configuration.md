@@ -104,6 +104,15 @@ Two native extension flags are off by default and are read at session start. The
 
 See [saved plans and idle compaction](reference/plans.md) for the data shape, revision and stale-write rules, branch and fork behavior, privacy limits, and the native abort caveat. `/pstack doctor` reports both flags passively; it never compacts or repairs state.
 
+## Sleep-poll guard
+
+`--pstack-no-sleep-poll` is a parent-only string flag read at session start (`off`, `warn`, or `block`; default `off`). It is independent of Poteto Mode, is not stored in `pstack/models.json` or `pstack/environment.json`, and is refused by child subagent runtimes (`PI_SUBAGENT_CHILD=1`). Invalid values disable enforcement and emit a startup diagnostic without echoing the supplied string.
+
+- **Activation and passive availability:** Enforcement runs only when `MonitorCreate` is registered, not hidden, and currently in the active tool set. Disabling or deactivating monitors turns effective enforcement off without clearing the session counter; reactivating monitors resumes it.
+- **Bounded heuristic:** Model-issued `bash` calls up to 64 KiB UTF-8 are scanned with a quote- and heredoc-aware shell tokenizer (`<<`, `<<-`, `<<<`, balanced quotes, arithmetic `((...))`, single-layer `bash|sh -c` wrappers). Matches cover literal `sleep` delays of at least 3 seconds (including multi-argument durations) immediately followed across `;`, newline, or `&&` by a curated read-only status probe (`gh pr checks`, `gh pr view`, `gh run view`, `gh run list`, `gh pr status`, `kubectl get`, `kubectl rollout status`, `curl`, `ps`, `pgrep`), as well as `while`, `until`, or `for` loops whose bodies sleep at least 1 second or a variable duration. Isolated fixed delays, sub-second sleeps, heredoc bodies, quoted examples, pipes/`||`, and malformed/oversized inputs fail open without interception. `user_bash` (`!` commands) and internal monitor shells are never intercepted.
+- **Modes and escape hatch:** In `warn` mode, `bash` executes and a single `[pi-mstack]` note recommending `MonitorCreate` (`onDone`, `"timeout": 0`) is appended to `tool_result` while preserving `isError`, `details`, images, and `structuredContent`. In `block` mode, `tool_call` rejects execution before running with the same guidance (without echoing original command arguments or secrets). An exact trailing shell comment `# pstack:allow-sleep` on the final non-newline token exempts real fixed delays; quoted, escaped, heredoc-contained, earlier-line, or extended comments do not exempt.
+- **Counter lifetime and doctor:** Intercepted warnings and rejections are counted per parent session in memory (reset on `session_start` and `session_shutdown`, retained across turns, compaction, and tree navigation, and never persisted to session history). `/pstack doctor` appends `Sleep-poll guard: requested <mode>; effective <mode>; monitors present|inactive|absent; intercepted <N> this session.` passively.
+
 ## Goals and environment
 
 The separate [goals, naming and context reference](reference/environment.md) defines `/goal` and `pstack/environment.json`. The role-model schema above is unchanged.
