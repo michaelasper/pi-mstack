@@ -20,21 +20,50 @@ test('tarball preserves source inventory and discoverable skill names', () => {
   assert.ok(!walk(join(root, 'generated')).some(p => p.includes('benny')));
 });
 
-test('tarball ships local agent sources and unchanged grounded agents', () => {
+test('tarball ships local and grounding agent base templates with embedded worker rules', () => {
   const root = artifact.packageRoot;
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));
   assert.equal(pkg.dependencies['pi-subagents'], '0.90.0');
   assert.deepEqual(pkg.pi.subagents.agents, ['./generated/agents']);
   const index = JSON.parse(readFileSync(join(root, 'generated/index.json')));
+  const workerBytes = readFileSync(join(root, 'generated/skills/poteto-mode/worker.md'));
+  const workerHash = sha(workerBytes);
+  const stripEmbeddedSection = (bytes, name) => {
+    const text = bytes.toString('utf8');
+    const marker = '\nThe operator rules (`worker.md`) are already supplied below;';
+    const start = text.indexOf(marker);
+    assert.notEqual(start, -1, `${name} has embedded worker section`);
+    const section = text.slice(start);
+    assert.ok(section.includes(`<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`), `${name} embeds exact worker bytes`);
+    assert.equal(text.slice(start + section.length), '', `${name} ends after closing delimiter`);
+    return Buffer.from(text.slice(0, start), 'utf8');
+  };
   for (const name of ['pstack-local-explorer', 'pstack-local-worker']) {
     const bytes = readFileSync(join(root, 'generated/agents', name + '.md'));
-    assert.deepEqual(bytes, readFileSync(join(root, 'port/templates', name + '.md')));
+    const templateBytes = readFileSync(join(root, 'port/templates', name + '.md'));
+    assert.deepEqual(stripEmbeddedSection(bytes, name), templateBytes);
     const record = index.find(row => row.path === `agents/${name}.md`);
     assert.equal(record?.adapterId, 'local-general-agent');
+    assert.equal(record?.sourceHash, sha(templateBytes));
     assert.equal(record?.sha256, sha(bytes));
+    assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: workerHash });
   }
   for (const [name, expected] of [['pstack-explorer', '385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2'], ['pstack-explainer', '3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694']]) {
-    assert.equal(sha(readFileSync(join(root, 'generated/agents', name + '.md'))), expected, name);
+    const bytes = readFileSync(join(root, 'generated/agents', name + '.md'));
+    const templateBytes = readFileSync(join(root, 'port/templates', name + '.md'));
+    assert.equal(sha(templateBytes), expected, `${name} base template`);
+    assert.deepEqual(stripEmbeddedSection(bytes, name), templateBytes);
+    assert.equal(sha(stripEmbeddedSection(bytes, name)), expected, name);
+    const record = index.find(row => row.path === `agents/${name}.md`);
+    assert.equal(record?.adapterId, 'local-grounding-agent');
+    assert.equal(record?.sourceHash, expected);
+    assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: workerHash });
+  }
+  for (const name of ['poteto-agent', 'comment-sicko']) {
+    const bytes = readFileSync(join(root, 'generated/agents', name + '.md'));
+    assert.ok(bytes.includes(workerBytes), `${name} embeds exact worker bytes`);
+    const record = index.find(row => row.path === `agents/${name}.md`);
+    assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: workerHash });
   }
 });
 

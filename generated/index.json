@@ -1,58 +1,82 @@
 [
   {
     "path": "agents/comment-sicko.md",
-    "sha256": "a4d93159106f6451bdb0cf6723ceed50dbb73b031d354465c1c9cdb8a573df67",
+    "sha256": "ae6e5b2ee4015605088c130f8f5c5aa35b3bc18f36eee8650015e41e2371f07f",
     "gitMode": "100644",
     "sourceHash": "0fb37221ab2a9159714d38f1528898e82b9758b5750f244bbe2e575bb593a1de",
-    "adapterId": "exact:agents/comment-sicko.md"
+    "adapterId": "exact:agents/comment-sicko.md",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "agents/poteto-agent.md",
-    "sha256": "ec45e117d48fcb260c7c5cab7317e023aaca7b6964bd36d20d8d90971be17563",
+    "sha256": "e1e128a09be5fb5a6ab49c27a5d58f11fd98c90539e379cd12dc778031e934fe",
     "gitMode": "100644",
     "sourceHash": "369065b46c217a5898cb1a400652c3399449252f4d5dbf8937eb8d4922d3cf6b",
-    "adapterId": "exact:agents/poteto-agent.md"
+    "adapterId": "exact:agents/poteto-agent.md",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "agents/pstack-explainer.md",
-    "sha256": "3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694",
+    "sha256": "91762eae427e237ea410a27fbb084ae9ea833a970026ec71c1941802f294f5ae",
     "gitMode": "100644",
     "sourceHash": "3238da4c6e1ce4ff3a15b6c6461fa9da460ebecdbb9a6b79883e8a8c17248694",
-    "adapterId": "local-grounding-agent"
+    "adapterId": "local-grounding-agent",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "agents/pstack-explorer.md",
-    "sha256": "385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2",
+    "sha256": "95ffc8345627550f4c405fb0b448a196b04e09badb240dd186adf35e50b2054b",
     "gitMode": "100644",
     "sourceHash": "385e2bffecd2f1134bb173a8695730fa6199967b6fa88bdde8460bbdd99757a2",
-    "adapterId": "local-grounding-agent"
+    "adapterId": "local-grounding-agent",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "agents/pstack-local-explorer.md",
-    "sha256": "789a1c2e487c4f75df1145f3bdcaa4eff05a84ecc370567e530b47922fb18565",
+    "sha256": "9355f5c752757322327820e5daf135b02f63d09815bebd8cbaa65e454a96531a",
     "gitMode": "100644",
     "sourceHash": "789a1c2e487c4f75df1145f3bdcaa4eff05a84ecc370567e530b47922fb18565",
-    "adapterId": "local-general-agent"
+    "adapterId": "local-general-agent",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "agents/pstack-local-worker.md",
-    "sha256": "963e79d6c26d76ec73ac286a7c3880d73a534d00313f0efa6fb7c26c828fa815",
+    "sha256": "c8604c23f60c33327a82a09689adc3d02527062f97a1fdad80edd1583e7e870d",
     "gitMode": "100644",
     "sourceHash": "963e79d6c26d76ec73ac286a7c3880d73a534d00313f0efa6fb7c26c828fa815",
-    "adapterId": "local-general-agent"
+    "adapterId": "local-general-agent",
+    "embeddedWorker": {
+      "path": "skills/poteto-mode/worker.md",
+      "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a"
+    }
   },
   {
     "path": "docs/harness/pi.md",
-    "sha256": "a4472cea4bfbb32284192b442a86364a42171f7dd7518f80b834ee9d4b1413c6",
+    "sha256": "a7aa33a8b396bea758fa957d635f9fce54aa0623653148be8f2974f768718e85",
     "gitMode": "100644",
-    "sourceHash": "b0273e856de6b98c38de4dc65b975a47655ef6e3276cfb8dfbd937be19942da7",
+    "sourceHash": "9fa4e40f5dc81273276cf57467914095871d369107c2ad7e06067b1d6ebac4bc",
     "adapterId": "mapping-registry"
   },
   {
     "path": "host-coverage.json",
-    "sha256": "4a8456330790f8430eff93aa7c4ebd6cf99bbb4967101efbebae9b58d79d0b4e",
+    "sha256": "81c30711d87c6321e6ca1ec5318025ae8efd1870f7e3d48f8522a27e28648839",
     "gitMode": "100644",
-    "sourceHash": "b0273e856de6b98c38de4dc65b975a47655ef6e3276cfb8dfbd937be19942da7",
+    "sourceHash": "9fa4e40f5dc81273276cf57467914095871d369107c2ad7e06067b1d6ebac4bc",
     "adapterId": "scanner"
   },
   {
@@ -505,14 +529,14 @@
   },
   {
     "path": "skills/poteto-mode/SKILL.md",
-    "sha256": "e0997ef16631f749a91eeedcb813013b13ee504235c017a58baffe82a3454017",
+    "sha256": "d247599e22a6a0699afd68dc42a786234fb650ec3f6161e0970a4b9bd57209a2",
     "gitMode": "100644",
     "sourceHash": "7aa026dc1fad7db0ea1ff39171e6b768ee99d03a7f46d0b9cd38973511251d81",
     "adapterId": "exact:skills/poteto-mode/SKILL.md"
   },
   {
     "path": "skills/poteto-mode/worker.md",
-    "sha256": "2b38fe1da2e0cb91b87002109575b5e2f206952d9fc00467ea02f282bbf8ca25",
+    "sha256": "6f6932e0a2891afc328b1c7486faeca0fb3642940bdf17aae80df82d41be838a",
     "gitMode": "100644",
     "sourceHash": "d051060527ab1649fb1e69d1e7d416950264f9955c3de3635c0d63569f1b90d8",
     "adapterId": "exact:skills/poteto-mode/worker.md"

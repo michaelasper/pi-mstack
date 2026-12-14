@@ -9,6 +9,8 @@ The package ships two general local agents through the same generated resource p
 
 Both names resolve from the installed package, so `subagent({ action: "list" })` reports them with `source: package`. The package files are `generated/agents/pstack-local-explorer.md` and `generated/agents/pstack-local-worker.md`. Pi reads the `pi.subagents.agents` directory that `package.json` declares, so no runtime registration is required.
 
+All six packaged agents (`poteto-agent`, `comment-sicko`, `pstack-local-explorer`, `pstack-local-worker`, `pstack-explorer`, and `pstack-explainer`) embed the finalized `generated/skills/poteto-mode/worker.md` rules at generation time and record the worker hash in `generated/index.json`. Once native `list` or `get` metadata verifies package provenance and current embedded rules within the current configuration, callers omit the `Read <path>/worker.md before anything else.` kickoff line and start directly with the goal and bounded task. Non-packaged targets, project or user shadows, prompts replaced with `agentOverrides.<name>.systemPrompt`, stale definitions, and unverifiable targets retain the `Read <absolute-Poteto-Mode-directory>/worker.md before anything else.` first-line kickoff (or block if that path cannot be supplied).
+
 ## Invocation
 
 Enable delegation first when the current session has not activated it. Then dispatch either agent directly.

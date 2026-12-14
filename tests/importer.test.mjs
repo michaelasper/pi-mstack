@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, cpSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, chmodSync, cpSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { inventory, validateSnapshot, digest, propose, accept, generate, acquireLock, repairLock } from '../tools/importer.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { inventory, validateSnapshot, digest, propose, accept, generate, acquireLock, repairLock, sha, json } from '../tools/importer.mjs';
+import { PACKAGED_WORKER_AGENTS } from '../tools/render.mjs';
 
 const root = process.cwd();
 const repo = join(root, '.cache/cursor-plugins');
@@ -119,4 +120,90 @@ test('owner write failures clean only the newly owned lock', async t => {
     assert.throws(() => acquireLock(dir, 'review'), /Injected replaced lock/);
     assert.equal(readFileSync(join(lock, 'foreign'), 'utf8'), 'retain');
   } finally { fs.writeFileSync = write; syncBuiltinESMExports(); }
+});
+
+test('packaged agents embed exact worker bytes deterministically with matching index provenance', t => {
+  const expectedTargets = ['comment-sicko', 'poteto-agent', 'pstack-explainer', 'pstack-explorer', 'pstack-local-explorer', 'pstack-local-worker'];
+  assert.deepEqual([...PACKAGED_WORKER_AGENTS].sort(), expectedTargets);
+  const dir = fixture(t);
+  cpSync('upstream', join(dir, 'upstream'), { recursive: true });
+  generate(dir);
+  const firstIndex = readFileSync(join(dir, 'generated/index.json'));
+  const firstAgents = Object.fromEntries(expectedTargets.map(name => [name, readFileSync(join(dir, 'generated/agents', `${name}.md`))]));
+  generate(dir);
+  assert.deepEqual(readFileSync(join(dir, 'generated/index.json')), firstIndex);
+  for (const name of expectedTargets) assert.deepEqual(readFileSync(join(dir, 'generated/agents', `${name}.md`)), firstAgents[name]);
+
+  const workerBytes = readFileSync(join(dir, 'generated/skills/poteto-mode/worker.md'));
+  const workerHash = sha(workerBytes);
+  const index = JSON.parse(firstIndex);
+  assert.equal(readFileSync(join(dir, 'generated/index.sha256'), 'utf8'), sha(firstIndex) + '\n');
+  assert.equal(index.find(row => row.path === 'skills/poteto-mode/worker.md')?.sha256, workerHash);
+  const upstreamManifest = JSON.parse(readFileSync(join(dir, 'upstream/manifest.json')));
+
+  for (const name of expectedTargets) {
+    const bytes = firstAgents[name];
+    const text = bytes.toString('utf8');
+    const fm = text.match(/^---\n[\s\S]*?\n---\n/);
+    assert.ok(fm, `${name} has frontmatter`);
+    const bodyStart = Buffer.byteLength(fm[0], 'utf8');
+    const first = bytes.indexOf(workerBytes, bodyStart);
+    assert.notEqual(first, -1, `${name} contains exact worker bytes`);
+    assert.equal(bytes.indexOf(workerBytes, first + workerBytes.length), -1, `${name} embeds worker bytes once`);
+    const body = text.slice(fm[0].length);
+    assert.equal(body.split(`<pi-mstack-worker sha256="${workerHash}">`).length, 2, name);
+    assert.equal(body.split('</pi-mstack-worker>').length, 2, name);
+
+    const record = index.find(row => row.path === `agents/${name}.md`);
+    assert.deepEqual(record?.embeddedWorker, { path: 'skills/poteto-mode/worker.md', sha256: workerHash });
+    assert.equal(record?.sha256, sha(bytes));
+    const expectedSourceHash = ['poteto-agent', 'comment-sicko'].includes(name)
+      ? upstreamManifest.records.find(r => r.sourcePath === `agents/${name}.md`).sha256
+      : sha(readFileSync(join(dir, 'port/templates', `${name}.md`)));
+    assert.equal(record?.sourceHash, expectedSourceHash);
+  }
+  assert.deepEqual(index.filter(row => row.embeddedWorker).map(row => row.path).sort(), expectedTargets.map(name => `agents/${name}.md`));
+});
+
+test('worker embedding drift fails generate check, CLI check, and npm run check', t => {
+  const dir = fixture(t);
+  for (const name of ['package.json', 'package-lock.json', 'README.md', 'docs', 'scripts', 'extensions', 'upstream']) {
+    cpSync(join(root, name), join(dir, name), { recursive: true });
+  }
+  symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
+  generate(dir);
+  generate(dir, { check: true });
+
+  const checkCli = () => spawnSync(process.execPath, [join(dir, 'tools/upstream.mjs'), 'check', '--root', dir], { encoding: 'utf8' });
+  assert.equal(checkCli().status, 0);
+
+  const agentPath = join(dir, 'generated/agents/pstack-local-explorer.md');
+  const agentOriginal = readFileSync(agentPath);
+  writeFileSync(agentPath, agentOriginal.toString('utf8').replace('working for the operator', 'working for an imposter'));
+  assert.throws(() => generate(dir, { check: true }), /Generated drift/);
+  assert.notEqual(checkCli().status, 0);
+  const npmCheck = spawnSync('npm', ['run', 'check'], { cwd: dir, encoding: 'utf8' });
+  assert.notEqual(npmCheck.status, 0);
+  writeFileSync(agentPath, agentOriginal);
+
+  const workerPath = join(dir, 'generated/skills/poteto-mode/worker.md');
+  const workerOriginal = readFileSync(workerPath);
+  writeFileSync(workerPath, workerOriginal.toString('utf8').replace('working for the operator', 'drifted standalone worker'));
+  assert.throws(() => generate(dir, { check: true }), /Generated drift/);
+  assert.notEqual(checkCli().status, 0);
+  writeFileSync(workerPath, workerOriginal);
+
+  const indexPath = join(dir, 'generated/index.json');
+  const indexOriginal = readFileSync(indexPath);
+  const mutatedIndex = JSON.parse(indexOriginal);
+  const entry = mutatedIndex.find(row => row.path === 'agents/poteto-agent.md');
+  entry.embeddedWorker.sha256 = '0'.repeat(64);
+  const mutatedBytes = Buffer.from(json(mutatedIndex));
+  writeFileSync(indexPath, mutatedBytes);
+  writeFileSync(join(dir, 'generated/index.sha256'), sha(mutatedBytes) + '\n');
+  assert.throws(() => generate(dir, { check: true }), /Generated drift/);
+  assert.notEqual(checkCli().status, 0);
+  writeFileSync(indexPath, indexOriginal);
+  writeFileSync(join(dir, 'generated/index.sha256'), sha(indexOriginal) + '\n');
+  generate(dir, { check: true });
 });

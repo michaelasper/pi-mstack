@@ -2,7 +2,7 @@
   {
     "key": "Task",
     "pattern": "`Task`|\\bTask (tool|subagent|call)|\\bTask\\s*\\(",
-    "instruction": "Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools."
+    "instruction": "Use native subagent with agent, task, label, async, model, cwd, worktree, output, action, id, and message. Other documented controls go in options. Enable subagents_enable first when needed. Never pass options.tools. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed."
   },
   {
     "key": "AskQuestion",
@@ -22,12 +22,12 @@
   {
     "key": "poteto-agent",
     "pattern": "poteto-agent",
-    "instruction": "Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task. Overrides are operator choices; inspect native agent get/list metadata."
+    "instruction": "Use the native poteto-agent definition with the absolute generated Poteto Mode path in the task. Omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules; require the worker.md read line when shadowed, overridden (including agentOverrides.systemPrompt), stale, or unverifiable, or report a blocker if the path cannot be supplied. Overrides are operator choices; inspect native agent get/list metadata."
   },
   {
     "key": "comment-sicko",
     "pattern": "comment-sicko",
-    "instruction": "Use the native comment-sicko agent. Inspect its actual provenance."
+    "instruction": "Use the native comment-sicko agent. Omit the worker.md read line when native agent list/get metadata confirms this package's definition with current embedded operator rules; require the worker.md read line when shadowed, overridden, stale, or unverifiable. Inspect its actual provenance."
   },
   {
     "key": "readonly",

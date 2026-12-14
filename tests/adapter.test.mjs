@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { packed } from './helpers.mjs';
 import { createBashToolDefinition, SessionManager } from '@earendil-works/pi-coding-agent';
 
@@ -25,10 +25,37 @@ for (const [scenario, instruction] of gates) {
 }
 
 test('packed worker guidance preserves mandatory gates, not model compliance', () => {
-  const worker = readFileSync(join(artifact.packageRoot, 'generated/skills/poteto-mode/worker.md'), 'utf8');
+  const workerPath = join(artifact.packageRoot, 'generated/skills/poteto-mode/worker.md');
+  const worker = readFileSync(workerPath, 'utf8');
   assert.match(worker, /kickoff cannot waive native policy, operator authority, or required verification/);
   assert.match(worker, /Missing mandatory evidence or an unavailable explicit selector blocks the dependent action/);
   assert.doesNotMatch(worker, /Hold or block only for a failing run|Never call a tool that shows a person a question/);
+  assert.doesNotMatch(worker, /\]\(\.\.\/\.\.\/docs\/harness\/pi\.md\)/);
+  assert.match(worker, /`\.\.\/\.\.\/docs\/harness\/pi\.md`/);
+  assert.equal(existsSync(resolve(dirname(workerPath), '../../docs/harness/pi.md')), true);
+});
+
+test('packed adapter, mode, and worker agree on verified packaged versus fallback kickoffs', () => {
+  const mode = readFileSync(join(artifact.packageRoot, 'generated/skills/poteto-mode/SKILL.md'), 'utf8');
+  const worker = readFileSync(join(artifact.packageRoot, 'generated/skills/poteto-mode/worker.md'), 'utf8');
+  const potetoAgent = readFileSync(join(artifact.packageRoot, 'generated/agents/poteto-agent.md'), 'utf8');
+  const packagedAgents = ['poteto-agent', 'comment-sicko', 'pstack-local-explorer', 'pstack-local-worker', 'pstack-explorer', 'pstack-explainer'];
+
+  assert.doesNotMatch(mode, /Starting any agent, whether a Task subagent or a Project worker → the first line/);
+  assert.doesNotMatch(mode, /start the kickoff with the worker\.md sentence from Non-negotiables/);
+  assert.doesNotMatch(worker, /If you start an agent, the first line of its kickoff is/);
+
+  for (const doc of [adapter, mode, worker]) {
+    for (const name of packagedAgents) assert.ok(doc.includes(name), name);
+    assert.match(doc, /Read <(?:absolute-Poteto-Mode-directory|path)>\/worker\.md before anything else\./);
+  }
+  assert.match(adapter, /agentOverrides\.systemPrompt/);
+  assert.match(mode, /agentOverrides\.systemPrompt/);
+  assert.match(mode, /Read each principle leaf|Read the leaf skill in full/);
+  assert.match(mode, /absolute.*Poteto Mode path|this file's absolute path/i);
+  assert.match(worker, /Only when delegation is authorized/);
+  assert.match(potetoAgent, /Do not launch another top-level playbook or child agents\./);
+  assert.match(potetoAgent, /Read the complete generated Poteto Mode SKILL\.md at the absolute path supplied by the parent/);
 });
 
 test('packed mapping instructions defer to runtime guidance without granting authority', () => {
