@@ -40,7 +40,7 @@ export default function provider(pi: ExtensionAPI) {
       const usage = (() => { try { return usagePath ? JSON.parse(readFileSync(usagePath, 'utf8')) as { input?: number; output?: number } : {} } catch { return {} } })();
       const message: AssistantMessage = { role: 'assistant', provider: model.provider, api: model.api, model: model.id, timestamp: Date.now(), content: [], stopReason: 'stop', usage: { input: usage.input ?? 1, output: usage.output ?? 1, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.input ?? 1) + (usage.output ?? 1), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
       const summary = context.messages.some(m => m.role === 'system' && JSON.stringify(m).includes('context summarization assistant'));
-      const last = context.messages.filter(m => !(m.role === 'user' && (JSON.stringify(m).includes('Context source ') || JSON.stringify(m).includes('Saved pstack plan for this branch')))).at(-1);
+      const last = context.messages.filter(m => !(m.role === 'user' && (JSON.stringify(m).includes('Context source ') || JSON.stringify(m).includes('Saved pstack plan for this branch') || JSON.stringify(m).includes('Poteto Mode reminder:')))).at(-1);
       const text = JSON.stringify(last) ?? "";
       const agentName = () => /<active_agent name="([^"]+)"\/>/.exec(getCurrentSystemPrompt(context.messages) ?? '')?.[1] ?? /AGENT:([a-z0-9-]+)/.exec(JSON.stringify(context.messages))?.[1];
       let calls: Array<{ name: string; arguments: ToolCall['arguments'] }> = [];
