@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { detectSleepPoll, monitorAvailability, registerSleepPoll } from '../extensions/pstack/sleep-poll.ts';
 
 function setup({ flag = 'off', active = ['bash', 'MonitorCreate'], tools } = {}) {
@@ -57,10 +58,22 @@ test('detectSleepPoll matches positive sleep-plus-probe and loop patterns', () =
   assert.deepEqual(detectSleepPoll('sleep 5; kubectl get pods'), { kind: 'probe' });
   assert.deepEqual(detectSleepPoll('sleep 5; kubectl -n prod rollout status deploy/web'), { kind: 'probe' });
   assert.deepEqual(detectSleepPoll('sleep 5; curl -s http://localhost:3000/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -X GET https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl --request=GET https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -XGET https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -I https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -sI https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl --head https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -X HEAD https://example.test/health'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 5; curl -s -o /dev/null -w "%{http_code}" https://example.test/health'), { kind: 'probe' });
   assert.deepEqual(detectSleepPoll('sleep 5; ps aux'), { kind: 'probe' });
   assert.deepEqual(detectSleepPoll('sleep 5; pgrep node'), { kind: 'probe' });
   assert.deepEqual(detectSleepPoll("bash -c 'sleep 30; gh pr checks 123'"), { kind: 'pr-checks', pr: '123' });
   assert.deepEqual(detectSleepPoll('sh -lc "sleep 10 && curl http://localhost"'), { kind: 'probe' });
+  assert.deepEqual(detectSleepPoll('sleep 30; GH_TOKEN="$TOKEN" gh pr checks 42'), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll("sleep 30; GH_TOKEN='secret-val' gh pr checks 42"), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll('GH_TOKEN="$TOKEN" sleep 5; gh pr checks 42'), { kind: 'pr-checks', pr: '42' });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 42 --json bucket'), { kind: 'pr-checks', pr: '42' });
 
   assert.deepEqual(detectSleepPoll('until gh pr checks; do sleep 5; done'), { kind: 'loop' });
   assert.deepEqual(detectSleepPoll('while true; do sleep 10; done'), { kind: 'loop' });
@@ -73,11 +86,16 @@ test('detectSleepPoll matches positive sleep-plus-probe and loop patterns', () =
   assert.deepEqual(detectSleepPoll("bash -c 'while true; do sleep 5; done'"), { kind: 'loop' });
 });
 
-test('detectSleepPoll returns first match and enforces 20-digit decimal ID limit', () => {
+test('detectSleepPoll returns first match, enforces 20-digit ID limit, and flags unpreservable targets', () => {
   assert.deepEqual(detectSleepPoll('until gh pr checks; do sleep 5; done; sleep 30; gh pr checks 123'), { kind: 'loop' });
   assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 123; while true; do sleep 5; done'), { kind: 'pr-checks', pr: '123' });
-  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 123456789012345678901'), { kind: 'pr-checks' });
-  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks --repo secret/repo 123'), { kind: 'pr-checks' });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 123456789012345678901'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks --repo secret/repo 123'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks 42 --repo private/secret'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks -R private/secret 42'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr view 42 --repo private/secret'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh run view 99 --repo private/secret'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks feature/branch'), { kind: 'probe', targetOmitted: true });
 });
 
 test('detectSleepPoll rejects non-polling delays, unrelated commands, heredocs, and malformed inputs', () => {
@@ -92,6 +110,26 @@ test('detectSleepPoll rejects non-polling delays, unrelated commands, heredocs, 
   assert.equal(detectSleepPoll('sleep 5; touch file'), undefined);
   assert.equal(detectSleepPoll('sleep 30; gh pr merge 123'), undefined);
   assert.equal(detectSleepPoll('sleep 5; kubectl apply -f get.yaml'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -X POST -d payload https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -XPOST https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --request=POST https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -X DELETE https://example.test/jobs/1'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --request DELETE https://example.test/jobs/1'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -d payload https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --data-raw "{}" https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --json "{}" https://example.test/jobs'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -T artifact.tgz https://example.test/upload'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --upload-file artifact.tgz https://example.test/upload'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -F file=@artifact.tgz https://example.test/upload'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --form file=@artifact.tgz https://example.test/upload'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl "$CURL_OPTS" https://example.test/health'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl --unknown-flag https://example.test/health'), undefined);
+  assert.equal(detectSleepPoll('sleep 5; curl -s'), undefined);
+  assert.equal(detectSleepPoll('sleep 30; "GH_TOKEN=secret" gh pr checks 42'), undefined);
+  assert.equal(detectSleepPoll('cat <(printf ok)'), undefined);
+  assert.equal(detectSleepPoll('tee >(cat)'), undefined);
+  assert.equal(detectSleepPoll('sleep 30; gh pr checks 123 <(printf ok)'), undefined);
+  assert.equal(detectSleepPoll('sleep 30; gh pr checks 123 >(cat)'), undefined);
   assert.equal(detectSleepPoll('sleep 30 | gh pr checks'), undefined);
   assert.equal(detectSleepPoll('sleep 30 || gh pr checks'), undefined);
   assert.equal(detectSleepPoll('sleep 30; echo waiting; gh pr checks'), undefined);
@@ -121,8 +159,8 @@ test('detectSleepPoll honors exact trailing # pstack:allow-sleep escape hatch on
   assert.equal(detectSleepPoll("bash -c 'sleep 30; gh pr checks' # pstack:allow-sleep"), undefined);
   assert.equal(detectSleepPoll("bash -c 'sleep 30; gh pr checks # pstack:allow-sleep'"), undefined);
 
-  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks "# pstack:allow-sleep"'), { kind: 'pr-checks' });
-  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks \\# pstack:allow-sleep'), { kind: 'pr-checks' });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks "# pstack:allow-sleep"'), { kind: 'probe', targetOmitted: true });
+  assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks \\# pstack:allow-sleep'), { kind: 'probe', targetOmitted: true });
   assert.deepEqual(detectSleepPoll('sleep 30 # pstack:allow-sleep\ngh pr checks'), { kind: 'pr-checks' });
   assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks # pstack:allow-sleep extra'), { kind: 'pr-checks' });
   assert.deepEqual(detectSleepPoll('sleep 30; gh pr checks # pstack:allow-sleep\necho done'), { kind: 'pr-checks' });
@@ -159,11 +197,47 @@ test('guard registers flag, validates modes, and handles warn/block lifecycle cl
   const blocked = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1', toolName: 'bash', input: { command: 'SECRET=leaked sleep 30; gh pr checks --repo private/secret 42' } });
   assert.equal(blocked?.block, true);
   assert.equal(blocked?.terminate, undefined);
-  assert.match(blocked?.reason ?? '', /MonitorCreate\(.*"timeout":0/);
-  assert.match(blocked?.reason ?? '', /gh pr checks --watch --interval 10/);
+  assert.match(blocked?.reason ?? '', /Example: MonitorCreate\(.*"timeout":0/);
+  assert.match(blocked?.reason ?? '', /supply the original target/);
+  assert.equal(blocked?.reason.includes('Use MonitorCreate('), false);
   assert.equal(blocked?.reason.includes('SECRET'), false);
+  assert.equal(blocked?.reason.includes('leaked'), false);
   assert.equal(blocked?.reason.includes('private/secret'), false);
+  assert.equal(blocked?.reason.includes('42'), false);
   assert.match(blocker.guard.status([{ name: 'MonitorCreate', description: '', parameters: {}, exposure: 'direct', sourceInfo: { path: 'x', source: 'extension', scope: 'user', origin: 'top-level' } }], new Set(['MonitorCreate'])), /intercepted 1 this session/);
+
+  const blockedTrailingRepo = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1b', toolName: 'bash', input: { command: 'sleep 30; gh pr checks 42 --repo private/secret' } });
+  assert.equal(blockedTrailingRepo?.block, true);
+  assert.match(blockedTrailingRepo?.reason ?? '', /Example: MonitorCreate\(/);
+  assert.match(blockedTrailingRepo?.reason ?? '', /supply the original target/);
+  assert.equal(blockedTrailingRepo?.reason.includes('private/secret'), false);
+  assert.equal(blockedTrailingRepo?.reason.includes('42'), false);
+
+  const blockedRunRepo = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1c', toolName: 'bash', input: { command: 'sleep 30; gh run view 99 --repo private/secret' } });
+  assert.equal(blockedRunRepo?.block, true);
+  assert.match(blockedRunRepo?.reason ?? '', /Example: MonitorCreate\(/);
+  assert.match(blockedRunRepo?.reason ?? '', /supply the original target/);
+  assert.equal(blockedRunRepo?.reason.includes('private/secret'), false);
+  assert.equal(blockedRunRepo?.reason.includes('99'), false);
+
+  const blockedPreservedId = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1d', toolName: 'bash', input: { command: 'sleep 30; GH_TOKEN="$TOKEN" gh pr checks 42' } });
+  assert.equal(blockedPreservedId?.block, true);
+  assert.match(blockedPreservedId?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedPreservedId?.reason ?? '', /gh pr checks 42 --watch --interval 10/);
+  assert.equal(blockedPreservedId?.reason.includes('Example:'), false);
+  assert.equal(blockedPreservedId?.reason.includes('supply the original target'), false);
+  assert.equal(blockedPreservedId?.reason.includes('GH_TOKEN'), false);
+  assert.equal(blockedPreservedId?.reason.includes('TOKEN'), false);
+
+  const blockedCurrentBranch = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1e', toolName: 'bash', input: { command: 'sleep 30; gh pr checks' } });
+  assert.equal(blockedCurrentBranch?.block, true);
+  assert.match(blockedCurrentBranch?.reason ?? '', /Use MonitorCreate\(/);
+  assert.match(blockedCurrentBranch?.reason ?? '', /gh pr checks --watch --interval 10/);
+  assert.equal(blockedCurrentBranch?.reason.includes('Example:'), false);
+
+  assert.equal(await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1f', toolName: 'bash', input: { command: 'sleep 5; curl -X POST -d payload https://example.test/jobs' } }), undefined);
+  const blockedCurlHead = await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b1g', toolName: 'bash', input: { command: 'sleep 5; curl -I https://example.test/health' } });
+  assert.equal(blockedCurlHead?.block, true);
 
   blocker.setActive(['bash']);
   assert.equal(await blocker.emit('tool_call', { type: 'tool_call', toolCallId: 'b2', toolName: 'bash', input: { command: 'sleep 30; gh pr checks 42' } }), undefined);
@@ -226,4 +300,22 @@ test('guard fails open without throwing if runtime metadata throws', async () =>
   broken.guard.start(broken.ctx);
   const res = await broken.emit('tool_call', { type: 'tool_call', toolCallId: 'x1', toolName: 'bash', input: { command: 'sleep 30; gh pr checks 1' } });
   assert.equal(res, undefined);
+});
+
+test('process substitutions fail open without hanging in timeout-isolated subprocesses', () => {
+  const moduleUrl = new URL('../extensions/pstack/sleep-poll.ts', import.meta.url).href;
+  for (const command of ['cat <(printf ok)', 'tee >(cat)', 'cat 2<(printf ok)', 'sleep 30; gh pr checks 123 <(printf ok)', 'sleep 30; gh pr checks 123 >(cat)']) {
+    const res = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import assert from 'node:assert/strict'; import { detectSleepPoll } from ${JSON.stringify(moduleUrl)}; assert.equal(detectSleepPoll(${JSON.stringify(command)}), undefined);`,
+      ],
+      { encoding: 'utf8', timeout: 5000 },
+    );
+    assert.equal(res.error, undefined, `expected no timeout/error for ${command}: ${res.error?.message}`);
+    assert.equal(res.signal, null, `expected no signal for ${command}: ${res.signal}`);
+    assert.equal(res.status, 0, `expected exit 0 for ${command}: ${res.stderr}`);
+  }
 });

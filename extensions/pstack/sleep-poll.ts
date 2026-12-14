@@ -8,7 +8,7 @@ export type PollMatch =
   | { kind: 'pr-checks'; pr?: string }
   | { kind: 'pr-view'; pr?: string }
   | { kind: 'run-view'; run?: string }
-  | { kind: 'probe' }
+  | { kind: 'probe'; targetOmitted?: true }
   | { kind: 'loop' };
 
 export type Availability = 'present' | 'inactive' | 'absent';
@@ -23,7 +23,7 @@ const nonLoopThresholdSeconds = 3;
 const loopThresholdSeconds = 1;
 const decimalIdPattern = /^\d{1,20}$/;
 const durationPattern = /^(\d+(?:\.\d*)?|\.\d+)([smhd])?$/;
-const assignmentPattern = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const assignmentNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const shellPrefixes = new Set(['if', 'then', 'elif', 'else', 'fi', '!', 'time']);
 const unitSeconds: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
@@ -32,6 +32,7 @@ type WordToken = {
   bare: string | undefined;
   literal: string | undefined;
   hasDynamic: boolean;
+  isAssignment: boolean;
   isArithmetic?: boolean;
 };
 
@@ -197,6 +198,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
   let isBare = true;
   let isLiteral = true;
   let hasDynamic = false;
+  let isAssignment = false;
 
   while (i < input.length && !isBoundaryChar(input[i])) {
     const ch = input[i];
@@ -310,10 +312,15 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       i = next;
       continue;
     }
+    if (ch === '=' && !isAssignment && isBare && assignmentNamePattern.test(raw.join(''))) {
+      isAssignment = true;
+    }
     raw.push(ch);
     literal.push(ch);
     i++;
   }
+
+  if (i === start) return undefined;
 
   const lit = isLiteral ? literal.join('') : undefined;
   return {
@@ -322,6 +329,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       bare: isBare ? raw.join('') : undefined,
       literal: lit,
       hasDynamic,
+      isAssignment,
     },
     next: i,
   };
@@ -416,7 +424,7 @@ function tokenize(input: string): Token[] | undefined {
     if (ch === '(' && input[i + 1] === '(') {
       const next = skipArithmetic(input, i);
       if (next === -1) return undefined;
-      tokens.push({ kind: 'word', bare: undefined, literal: undefined, hasDynamic: true, isArithmetic: true });
+      tokens.push({ kind: 'word', bare: undefined, literal: undefined, hasDynamic: true, isAssignment: false, isArithmetic: true });
       i = next;
       continue;
     }
@@ -469,7 +477,8 @@ function tokenize(input: string): Token[] | undefined {
     const fdPrefix = redirectPrefixLength(input, i);
     const rStart = i + fdPrefix;
     const rCh = input[rStart];
-    if ((rCh === '<' || rCh === '>') && input[rStart + 1] !== '(') {
+    if (rCh === '<' || rCh === '>') {
+      if (input[rStart + 1] === '(') return undefined;
       if (rCh === '<' && input[rStart + 1] === '<' && input[rStart + 2] === '<') {
         i = rStart + 3;
         while (i < input.length && isHorizontalSpace(input[i])) i++;
@@ -509,7 +518,7 @@ function tokenize(input: string): Token[] | undefined {
     }
 
     const word = readWord(input, i);
-    if (!word) return undefined;
+    if (!word || word.next <= i) return undefined;
     tokens.push(word.token);
     i = word.next;
   }
@@ -574,22 +583,193 @@ function extractShellWrapperScript(words: readonly WordToken[]): string | undefi
 
 const kubectlValueFlags = new Set(['-n', '--namespace', '--context', '--kubeconfig', '--cluster', '--user', '-s', '--server', '--token', '-l', '--selector', '--as', '--as-group', '-o', '--output']);
 
+const ghSafeTargetOptions: Record<'pr-checks' | 'pr-view' | 'run-view', {
+  noArgLong: ReadonlySet<string>;
+  valueLong: ReadonlySet<string>;
+  noArgShort: ReadonlySet<string>;
+  valueShort: ReadonlySet<string>;
+}> = {
+  'pr-checks': {
+    noArgLong: new Set(['--watch', '--fail-fast', '--required', '--web']),
+    valueLong: new Set(['--interval', '--json', '--jq', '--template']),
+    noArgShort: new Set(['w']),
+    valueShort: new Set(['i', 'q', 't']),
+  },
+  'pr-view': {
+    noArgLong: new Set(['--comments', '--web']),
+    valueLong: new Set(['--json', '--jq', '--template']),
+    noArgShort: new Set(['c', 'w']),
+    valueShort: new Set(['q', 't']),
+  },
+  'run-view': {
+    noArgLong: new Set(['--exit-status', '--log', '--log-failed', '--verbose', '--web']),
+    valueLong: new Set(['--attempt', '--job', '--json', '--jq', '--template']),
+    noArgShort: new Set(['v', 'w']),
+    valueShort: new Set(['q', 't']),
+  },
+};
+
+function classifyGhTargetCommand(kind: 'pr-checks' | 'pr-view' | 'run-view', words: readonly WordToken[]): PollMatch {
+  const opts = ghSafeTargetOptions[kind];
+  const positionals: string[] = [];
+  let endOfFlags = false;
+
+  for (let i = 3; i < words.length; i++) {
+    const arg = words[i].literal;
+    if (arg === undefined) return { kind: 'probe', targetOmitted: true };
+    if (!endOfFlags && arg === '--') {
+      endOfFlags = true;
+      continue;
+    }
+    if (!endOfFlags && arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      const name = eq === -1 ? arg : arg.slice(0, eq);
+      if (opts.noArgLong.has(name)) {
+        if (eq !== -1) return { kind: 'probe', targetOmitted: true };
+        continue;
+      }
+      if (opts.valueLong.has(name)) {
+        if (eq === -1) {
+          i++;
+          if (i >= words.length || words[i].literal === undefined) return { kind: 'probe', targetOmitted: true };
+        }
+        continue;
+      }
+      return { kind: 'probe', targetOmitted: true };
+    }
+    if (!endOfFlags && arg.startsWith('-') && arg.length > 1) {
+      let ok = true;
+      for (let j = 1; j < arg.length; j++) {
+        const ch = arg[j];
+        if (opts.noArgShort.has(ch)) continue;
+        if (opts.valueShort.has(ch)) {
+          if (j + 1 < arg.length) {
+            break;
+          }
+          i++;
+          if (i >= words.length || words[i].literal === undefined) ok = false;
+          break;
+        }
+        ok = false;
+        break;
+      }
+      if (!ok) return { kind: 'probe', targetOmitted: true };
+      continue;
+    }
+    positionals.push(arg);
+  }
+
+  if (positionals.length > 1) return { kind: 'probe', targetOmitted: true };
+  if (positionals.length === 1) {
+    const id = positionals[0];
+    if (!decimalIdPattern.test(id)) return { kind: 'probe', targetOmitted: true };
+    if (kind === 'pr-checks') return { kind: 'pr-checks', pr: id };
+    if (kind === 'pr-view') return { kind: 'pr-view', pr: id };
+    return { kind: 'run-view', run: id };
+  }
+  return { kind };
+}
+
+const curlSafeNoArgShort = new Set(['s', 'S', 'f', 'i', 'I', 'L', 'v', 'q', 'k', 'G', 'N', 'g', '4', '6']);
+const curlSafeValueShort = new Set(['o', 'w', 'H', 'A', 'e', 'u', 'm', 'b', 'c', 'D', 'x', 'U', 'r']);
+const curlSafeNoArgLong = new Set([
+  '--silent', '--show-error', '--fail', '--fail-with-body', '--include', '--head', '--location',
+  '--location-trusted', '--verbose', '--disable', '--insecure', '--get', '--no-buffer', '--globoff',
+  '--compressed', '--http1.1', '--http2', '--http3', '--tlsv1.2', '--tlsv1.3', '--ipv4', '--ipv6',
+  '--retry-all-errors', '--retry-connrefused', '--no-keepalive', '--tcp-nodelay',
+]);
+const curlSafeValueLong = new Set([
+  '--output', '--write-out', '--header', '--user-agent', '--referer', '--user', '--max-time',
+  '--connect-timeout', '--retry', '--retry-delay', '--retry-max-time', '--max-redirs', '--resolve',
+  '--connect-to', '--cacert', '--capath', '--cert', '--key', '--cookie', '--cookie-jar',
+  '--dump-header', '--proxy', '--proxy-user', '--noproxy', '--unix-socket', '--interface',
+  '--range', '--oauth2-bearer',
+]);
+
+function isSafeCurlMethod(method: string | undefined): boolean {
+  return method === 'GET' || method === 'HEAD';
+}
+
+function classifyCurlProbe(words: readonly WordToken[]): PollMatch | undefined {
+  let hasTarget = false;
+  let endOfFlags = false;
+
+  for (let i = 1; i < words.length; i++) {
+    const arg = words[i].literal;
+    if (arg === undefined) return undefined;
+    if (!endOfFlags && arg === '--') {
+      endOfFlags = true;
+      continue;
+    }
+    if (!endOfFlags && arg.startsWith('--')) {
+      const eq = arg.indexOf('=');
+      const name = eq === -1 ? arg : arg.slice(0, eq);
+      const hasInline = eq !== -1;
+      const inlineVal = hasInline ? arg.slice(eq + 1) : undefined;
+      if (name === '--request') {
+        const method = hasInline ? inlineVal : words[++i]?.literal;
+        if (!isSafeCurlMethod(method)) return undefined;
+        continue;
+      }
+      if (name === '--url') {
+        if (!hasInline) {
+          i++;
+          if (i >= words.length || words[i].literal === undefined) return undefined;
+        }
+        hasTarget = true;
+        continue;
+      }
+      if (curlSafeNoArgLong.has(name)) {
+        if (hasInline) return undefined;
+        continue;
+      }
+      if (curlSafeValueLong.has(name)) {
+        if (!hasInline) {
+          i++;
+          if (i >= words.length || words[i].literal === undefined) return undefined;
+        }
+        continue;
+      }
+      return undefined;
+    }
+    if (!endOfFlags && arg.startsWith('-') && arg.length > 1) {
+      for (let j = 1; j < arg.length; j++) {
+        const ch = arg[j];
+        if (curlSafeNoArgShort.has(ch)) continue;
+        if (ch === 'X') {
+          const method = j + 1 < arg.length ? arg.slice(j + 1) : words[++i]?.literal;
+          if (!isSafeCurlMethod(method)) return undefined;
+          break;
+        }
+        if (curlSafeValueShort.has(ch)) {
+          if (j + 1 < arg.length) break;
+          i++;
+          if (i >= words.length || words[i].literal === undefined) return undefined;
+          break;
+        }
+        return undefined;
+      }
+      continue;
+    }
+    hasTarget = true;
+  }
+
+  return hasTarget ? { kind: 'probe' } : undefined;
+}
+
 function classifyProbe(words: readonly WordToken[]): PollMatch | undefined {
   const head = words[0]?.literal;
   if (head === 'gh') {
     const sub1 = words[1]?.literal;
     const sub2 = words[2]?.literal;
     if (sub1 === 'pr' && sub2 === 'checks') {
-      const pr = words[3]?.literal;
-      return pr && decimalIdPattern.test(pr) ? { kind: 'pr-checks', pr } : { kind: 'pr-checks' };
+      return classifyGhTargetCommand('pr-checks', words);
     }
     if (sub1 === 'pr' && sub2 === 'view') {
-      const pr = words[3]?.literal;
-      return pr && decimalIdPattern.test(pr) ? { kind: 'pr-view', pr } : { kind: 'pr-view' };
+      return classifyGhTargetCommand('pr-view', words);
     }
     if (sub1 === 'run' && sub2 === 'view') {
-      const run = words[3]?.literal;
-      return run && decimalIdPattern.test(run) ? { kind: 'run-view', run } : { kind: 'run-view' };
+      return classifyGhTargetCommand('run-view', words);
     }
     if ((sub1 === 'run' && sub2 === 'list') || (sub1 === 'pr' && sub2 === 'status')) {
       return { kind: 'probe' };
@@ -610,7 +790,10 @@ function classifyProbe(words: readonly WordToken[]): PollMatch | undefined {
     }
     return undefined;
   }
-  if (head === 'curl' || head === 'ps' || head === 'pgrep') {
+  if (head === 'curl') {
+    return classifyCurlProbe(words);
+  }
+  if (head === 'ps' || head === 'pgrep') {
     return { kind: 'probe' };
   }
   return undefined;
@@ -738,10 +921,10 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
     prevWasArithmetic = false;
 
     if (atCommandStart) {
-      const bare = token.bare;
-      if (bare && assignmentPattern.test(bare)) {
+      if (token.isAssignment) {
         continue;
       }
+      const bare = token.bare;
       if (bare === 'for') {
         loopStack.push({ phase: 'cond' });
         inForHeader = true;
@@ -834,7 +1017,10 @@ function formatGuidance(match: PollMatch): string {
     return `Shell sleep polling detected. Use MonitorCreate(${payload}) and end the turn. For a real fixed delay, append \`# pstack:allow-sleep\`.`;
   }
   const payload = JSON.stringify({ command: 'gh pr checks --watch --interval 10', onDone, timeout: 0 });
-  return `Shell sleep polling detected. Example: MonitorCreate(${payload}) and end the turn (substitute the appropriate completion command). For a real fixed delay, append \`# pstack:allow-sleep\`.`;
+  const note = match.kind === 'probe' && match.targetOmitted
+    ? 'substitute the appropriate completion command and supply the original target'
+    : 'substitute the appropriate completion command';
+  return `Shell sleep polling detected. Example: MonitorCreate(${payload}) and end the turn (${note}). For a real fixed delay, append \`# pstack:allow-sleep\`.`;
 }
 
 export function registerSleepPoll(
