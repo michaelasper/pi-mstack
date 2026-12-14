@@ -24,6 +24,8 @@ const loopThresholdSeconds = 1;
 const decimalIdPattern = /^\d{1,20}$/;
 const durationPattern = /^(\d+(?:\.\d*)?|\.\d+)([smhd])?$/;
 const assignmentNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const targetChangingEnvVars = new Set(['GH_REPO', 'GH_HOST', 'GH_CONFIG_DIR', 'GIT_DIR', 'GIT_WORK_TREE']);
+const directoryChangingCommands = new Set(['cd', 'pushd', 'popd']);
 const shellPrefixes = new Set(['if', 'then', 'elif', 'else', 'fi', '!', 'time']);
 const unitSeconds: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
@@ -33,6 +35,7 @@ type WordToken = {
   literal: string | undefined;
   hasDynamic: boolean;
   isAssignment: boolean;
+  assignmentName?: string;
   isArithmetic?: boolean;
 };
 
@@ -43,7 +46,7 @@ type Token =
   | { kind: 'comment'; text: string }
   | { kind: 'redirect' };
 
-type HeredocSpec = { delimiter: string; stripTabs: boolean };
+type HeredocSpec = { delimiter: string; stripTabs: boolean; quoted: boolean };
 
 function isHorizontalSpace(ch: string): boolean {
   return ch === ' ' || ch === '\t' || ch === '\r';
@@ -199,6 +202,8 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
   let isLiteral = true;
   let hasDynamic = false;
   let isAssignment = false;
+  let assignmentName: string | undefined;
+  let sawEquals = false;
 
   while (i < input.length && !isBoundaryChar(input[i])) {
     const ch = input[i];
@@ -275,13 +280,13 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       continue;
     }
     if (ch === '\\') {
-      isBare = false;
       if (i + 1 >= input.length) return undefined;
       const esc = input[i + 1];
       if (esc === '\n') {
         i += 2;
         continue;
       }
+      isBare = false;
       literal.push(esc);
       i += 2;
       continue;
@@ -312,8 +317,15 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       i = next;
       continue;
     }
-    if (ch === '=' && !isAssignment && isBare && assignmentNamePattern.test(raw.join(''))) {
-      isAssignment = true;
+    if (ch === '=' && !sawEquals) {
+      sawEquals = true;
+      if (isBare) {
+        const name = raw.join('');
+        if (assignmentNamePattern.test(name)) {
+          isAssignment = true;
+          assignmentName = name;
+        }
+      }
     }
     raw.push(ch);
     literal.push(ch);
@@ -330,6 +342,7 @@ function readWord(input: string, start: number): { token: WordToken; next: numbe
       literal: lit,
       hasDynamic,
       isAssignment,
+      ...(assignmentName ? { assignmentName } : {}),
     },
     next: i,
   };
@@ -362,16 +375,46 @@ function skipArithmetic(input: string, start: number): number {
   return depth === 0 ? i : -1;
 }
 
+function hasTrailingOddBackslashes(line: string): boolean {
+  let count = 0;
+  for (let j = line.length - 1; j >= 0 && line[j] === '\\'; j--) {
+    count++;
+  }
+  return count % 2 === 1;
+}
+
 function consumeHeredocs(input: string, start: number, heredocs: HeredocSpec[]): number {
   let i = start;
   for (const spec of heredocs) {
     let found = false;
     while (i < input.length) {
-      const nl = input.indexOf('\n', i);
-      const end = nl === -1 ? input.length : nl;
-      let line = input.slice(i, end);
-      if (spec.stripTabs) line = line.replace(/^\t+/, '');
-      i = nl === -1 ? input.length : nl + 1;
+      let line = '';
+      if (spec.quoted) {
+        const nl = input.indexOf('\n', i);
+        const end = nl === -1 ? input.length : nl;
+        line = input.slice(i, end);
+        i = nl === -1 ? input.length : nl + 1;
+        if (spec.stripTabs) line = line.replace(/^\t+/, '');
+      } else {
+        const parts: string[] = [];
+        let firstPart = true;
+        while (i < input.length) {
+          const nl = input.indexOf('\n', i);
+          const end = nl === -1 ? input.length : nl;
+          let phys = input.slice(i, end);
+          i = nl === -1 ? input.length : nl + 1;
+          if (firstPart && spec.stripTabs) phys = phys.replace(/^\t+/, '');
+          firstPart = false;
+          if (nl !== -1 && hasTrailingOddBackslashes(phys)) {
+            parts.push(phys.slice(0, -1));
+            continue;
+          }
+          parts.push(phys);
+          break;
+        }
+        line = parts.join('');
+        if (spec.stripTabs) line = line.replace(/^\t+/, '');
+      }
       if (line === spec.delimiter) {
         found = true;
         break;
@@ -496,7 +539,11 @@ function tokenize(input: string): Token[] | undefined {
         if (i >= input.length || isBoundaryChar(input[i])) return undefined;
         const delim = readWord(input, i);
         if (!delim || delim.token.literal === undefined || delim.token.hasDynamic) return undefined;
-        heredocs.push({ delimiter: delim.token.literal, stripTabs });
+        heredocs.push({
+          delimiter: delim.token.literal,
+          stripTabs,
+          quoted: delim.token.bare === undefined,
+        });
         tokens.push({ kind: 'redirect' });
         i = delim.next;
         continue;
@@ -806,18 +853,49 @@ function isValidContinuationSep(seps: readonly SepKind[]): boolean {
   return seps.filter(sep => sep === ';' || sep === '&&').length <= 1;
 }
 
-function detectBounded(command: string, depth: number, inOuterLoop: boolean): PollMatch | undefined {
+function hasTargetChangingAssignment(assignments: readonly WordToken[]): boolean {
+  return assignments.some(token => token.assignmentName !== undefined && targetChangingEnvVars.has(token.assignmentName));
+}
+
+function isDirectoryChangingCommand(words: readonly WordToken[]): boolean {
+  const head = words[0]?.literal;
+  if (head === undefined) return false;
+  if (directoryChangingCommands.has(head)) return true;
+  if (head === 'builtin' || head === 'command') {
+    const sub = words[1]?.literal;
+    return sub !== undefined && directoryChangingCommands.has(sub);
+  }
+  return false;
+}
+
+function isTargetContextSetterCommand(words: readonly WordToken[]): boolean {
+  if (isDirectoryChangingCommand(words)) return true;
+  const head = words[0]?.literal;
+  if (head === 'export' || head === 'declare' || head === 'typeset' || head === 'local') {
+    return hasTargetChangingAssignment(words.slice(1));
+  }
+  return false;
+}
+
+function detectBounded(
+  command: string,
+  depth: number,
+  inOuterLoop: boolean,
+  inChangedTargetContext: boolean,
+): PollMatch | undefined {
   if (typeof command !== 'string' || Buffer.byteLength(command, 'utf8') > maxCommandBytes) return undefined;
   const tokens = tokenize(command);
   if (!tokens) return undefined;
   if (hasAllowSleepComment(tokens)) return undefined;
 
   const loopStack: Array<{ phase: 'cond' | 'body'; firstSleepPos?: number }> = [];
+  const contextStack: boolean[] = [inChangedTargetContext];
   const candidates: Array<{ pos: number; match: PollMatch }> = [];
   let parenDepth = 0;
   let braceDepth = 0;
   let inForHeader = false;
   let atCommandStart = true;
+  let currentAssignments: WordToken[] = [];
   let currentWords: WordToken[] = [];
   let currentStartPos = 0;
   let lastSleep: { pos: number; seconds?: number } | undefined;
@@ -825,10 +903,22 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
   let prevWasArithmetic = false;
 
   const finishSimpleCommand = () => {
-    if (currentWords.length === 0) return;
+    const assignments = currentAssignments;
+    currentAssignments = [];
+    if (currentWords.length === 0) {
+      if (hasTargetChangingAssignment(assignments)) {
+        contextStack[contextStack.length - 1] = true;
+      }
+      return;
+    }
     const words = currentWords;
     const pos = currentStartPos;
     currentWords = [];
+
+    const commandHasTargetAssignment = hasTargetChangingAssignment(assignments);
+    if (isTargetContextSetterCommand(words)) {
+      contextStack[contextStack.length - 1] = true;
+    }
 
     const head = words[0].literal;
     if (head === 'sleep' || head === '/bin/sleep' || head === '/usr/bin/sleep') {
@@ -857,7 +947,11 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
     if (lastSleep && isValidContinuationSep(sepsSinceSleep)) {
       const probe = classifyProbe(words);
       if (probe) {
-        candidates.push({ pos: lastSleep.pos, match: probe });
+        const omitTarget = (contextStack.at(-1)! || commandHasTargetAssignment) && probe.kind !== 'loop';
+        candidates.push({
+          pos: lastSleep.pos,
+          match: omitTarget ? { kind: 'probe', targetOmitted: true } : probe,
+        });
       }
     }
 
@@ -867,7 +961,12 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
     if (depth === 0 && (head === 'bash' || head === '/bin/bash' || head === 'sh' || head === '/bin/sh')) {
       const script = extractShellWrapperScript(words);
       if (script !== undefined) {
-        const innerMatch = detectBounded(script, 1, loopStack.length > 0 || inOuterLoop);
+        const innerMatch = detectBounded(
+          script,
+          1,
+          loopStack.length > 0 || inOuterLoop,
+          contextStack.at(-1)! || commandHasTargetAssignment,
+        );
         if (innerMatch) {
           if (loopStack.length > 0 && innerMatch.kind === 'loop') {
             const top = loopStack.at(-1)!;
@@ -891,10 +990,12 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
       }
       if (token.kind === 'sep' && token.text === '(') {
         parenDepth++;
+        contextStack.push(contextStack.at(-1)!);
         lastSleep = undefined;
       } else if (token.kind === 'sep' && token.text === ')') {
         if (parenDepth === 0) return undefined;
         parenDepth--;
+        contextStack.pop();
         lastSleep = undefined;
       }
       if (lastSleep) {
@@ -922,10 +1023,12 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
 
     if (atCommandStart) {
       if (token.isAssignment) {
+        currentAssignments.push(token);
         continue;
       }
       const bare = token.bare;
       if (bare === 'for') {
+        currentAssignments = [];
         loopStack.push({ phase: 'cond' });
         inForHeader = true;
         lastSleep = undefined;
@@ -990,7 +1093,7 @@ function detectBounded(command: string, depth: number, inOuterLoop: boolean): Po
 }
 
 export function detectSleepPoll(command: string): PollMatch | undefined {
-  return detectBounded(command, 0, false);
+  return detectBounded(command, 0, false, false);
 }
 
 export function monitorAvailability(tools: Tools, active: ReadonlySet<string>): Availability {
