@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "reviewDigest": "fcd0559474daf39d3794579e1babfca317dd250947ff649cbcfec91813c0255e",
+  "reviewDigest": "71877fcd7797b2f16146ec96193e4c66194d862344f166960002d3c2a0ef95bb",
   "inputs": [
     {
       "path": "tools/importer.mjs",
@@ -24,7 +24,7 @@
     },
     {
       "path": "port/mappings.json",
-      "sha256": "b0273e856de6b98c38de4dc65b975a47655ef6e3276cfb8dfbd937be19942da7"
+      "sha256": "8f5c459c57faa207f9fa3430ed97b23ecbbffb7e8df73dd0aa0fec6673a72923"
     },
     {
       "path": "port/native-roles.json",

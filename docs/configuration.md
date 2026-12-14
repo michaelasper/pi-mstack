@@ -71,7 +71,7 @@ Multiline short prompts and saved defaults require version 0.2.0 or later. The a
 | `/pstack default` | Reports the saved default without changing it. |
 | `/setup-pstack` | Opens transactional setup, or reports instructions headlessly. |
 | `/setup-pstack import <path>` | Previews and replaces roles from a strict legacy layout. |
-| `/pstack doctor` | Reports mode, roles, collisions, and observable dependency tools. |
+| `/pstack doctor` | Reports mode, roles, collisions, observable dependency tools, and packaged agent tool checks. |
 
 Mode requests and default-setting writes while the agent is busy are refused. No mode entry or default change is persisted and no task is queued. Retry after settlement. Short and native skill routes accept same-line and multiline tasks; the input hook normalizes them before native skill expansion, without forwarding another user message. Extension-origin messages are left untouched and do not activate persistent mode, even when an extension opts into skill expansion.
 
@@ -79,7 +79,7 @@ The extension commands are `setup-pstack`, `pstack`, and `goal`. Mode routes use
 
 Mode entries use custom type `pi-mstack/mode` with version `1`. The latest explicit mode entry among active-branch ancestors determines the current state; otherwise the saved default applies. Even an explicit off while already off is recorded, so enabling the default later cannot undo it. Default changes affect new sessions and existing branches without explicit entries. Invalid configuration never enables the default or gets overwritten by the toggle. The extension sets separate system-prompt sections for mode and role data. It does not replace the host prompt, launch children, or intercept unrelated delegation.
 
-Doctor reports tool presence or inactivity from public metadata. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect native list or get metadata before claiming the bundled definition's restrictions.
+Doctor reports tool presence or inactivity from public metadata, and checks packaged agent tool and extension path declarations from `package.json` `pi.subagents.agents` against the current parent registry snapshot. It does not inspect user or project agent overrides, execute child extensions, or prove future child readiness. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect native list or get metadata before claiming the bundled definition's restrictions.
 
 ## Optional plan and compaction flags
 

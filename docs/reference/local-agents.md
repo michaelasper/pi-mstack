@@ -11,7 +11,9 @@ Both names resolve from the installed package, so `subagent({ action: "list" })`
 
 ## Invocation
 
-Enable delegation first when the current session has not activated it. Then dispatch either agent directly.
+Enable delegation first when the current session has not activated it. Then dispatch either agent directly, keeping `agent`, `task`, `async`, `model`, `cwd`, `worktree`, and `output` at the top level (never inside `options` or with `options.tools`).
+
+For kickoffs exceeding a few hundred lines, write the authorized brief once to a child-readable file and pass a one-line `task` pointing to it. Confirm that any local `cwd` already exists and is a directory before launch, or use native `worktree: true` from an eligible repository rather than guessing an uncreated worktree path. See [the generated Pi adapter](../../generated/docs/harness/pi.md#task) for the canonical `subagent` call example.
 
 ```json
 {

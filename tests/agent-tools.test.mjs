@@ -1,0 +1,182 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import {
+  checkAgentTools,
+  formatAgentChecks,
+  inspectPackageAgents,
+  inspectPackagedAgents,
+  packagedAgentDirectories,
+  parseAgentDeclaration,
+} from '../extensions/pstack/agent-tools.ts';
+
+const repoRoot = resolve(import.meta.dirname, '..');
+const readOnlyTools = ['read', 'grep', 'find', 'ls'];
+const workerTools = ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write'];
+
+test('parses all six shipped packaged agent declarations and verifies their extension paths', () => {
+  const agentsDir = join(repoRoot, 'generated/agents');
+  const checks = inspectPackageAgents(
+    repoRoot,
+    [...workerTools, 'subagent'].map(name => ({ name, exposure: 'direct' })),
+    new Set([...workerTools, 'subagent']),
+  );
+  assert.equal(checks.length, 6);
+  const byName = new Map();
+  for (const check of checks) {
+    assert.equal(check.kind, 'checked', JSON.stringify(check));
+    assert.deepEqual(check.unresolved, [], check.agent.name);
+    assert.deepEqual(check.inactive, [], check.agent.name);
+    assert.deepEqual(check.unverified, [], check.agent.name);
+    assert.deepEqual(check.missingExtensions, [], check.agent.name);
+    assert.equal(check.agent.toolsDeclared, true);
+    byName.set(check.agent.name, check.agent);
+  }
+  assert.deepEqual(byName.get('comment-sicko').tools, readOnlyTools);
+  assert.deepEqual(byName.get('pstack-explorer').tools, readOnlyTools);
+  assert.deepEqual(byName.get('pstack-explainer').tools, readOnlyTools);
+  assert.deepEqual(byName.get('pstack-local-explorer').tools, readOnlyTools);
+  assert.deepEqual(byName.get('poteto-agent').tools, ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls']);
+  assert.deepEqual(byName.get('pstack-local-worker').tools, workerTools);
+  assert.deepEqual(byName.get('comment-sicko').extensions, ['../../extensions/pstack/context.ts']);
+  assert.deepEqual(byName.get('poteto-agent').extensions, ['../../extensions/pstack/context.ts']);
+  assert.deepEqual(packagedAgentDirectories(repoRoot).directories, [agentsDir]);
+});
+
+test('supports pi-subagents CSV, quoted CSV, YAML block lists, JSON arrays, deduplication, case sensitivity, and excludeTools', () => {
+  const quotedCsv = parseAgentDeclaration(
+    '/tmp/quoted.md',
+    '---\nname: quoted-csv\ntools: "read", "bash", "read", "Read"\nexcludeTools: "bash"\n---\nbody\n',
+  );
+  assert.deepEqual(quotedCsv.tools, ['read', 'Read']);
+  assert.equal(quotedCsv.toolsDeclared, true);
+
+  const singleQuoted = parseAgentDeclaration(
+    '/tmp/single.md',
+    "---\nname: single-csv\ntools: 'read', 'grep'\n---\n",
+  );
+  assert.deepEqual(singleQuoted.tools, ['read', 'grep']);
+
+  const blockList = parseAgentDeclaration(
+    '/tmp/block.md',
+    '---\nname: block-list\ntools:\n  - read # reading tool\n  - "edit"\n  - read\n  - write\nexcludeTools:\n  - write\n---\n',
+  );
+  assert.deepEqual(blockList.tools, ['read', 'edit']);
+
+  const jsonArray = parseAgentDeclaration(
+    '/tmp/json.md',
+    '---\nname: json-array\ntools: ["read", "ls", "read"]\n---\n',
+  );
+  assert.deepEqual(jsonArray.tools, ['read', 'ls']);
+
+  const omitted = parseAgentDeclaration('/tmp/omitted.md', '---\nname: omitted-tools\ndescription: x\n---\n');
+  assert.deepEqual(omitted.tools, []);
+  assert.equal(omitted.toolsDeclared, false);
+});
+
+test('rejects malformed frontmatter and malformed tool metadata independently', () => {
+  for (const badFrontmatter of [
+    'no frontmatter',
+    '---\nname: unclosed\ntools: read',
+    '---\ntools: read\n---\n',
+    '---\nname:   \ntools: read\n---\n',
+    '---\nname:\n  nested: bad\n---\n',
+    '---\nbad line without colon\n---\n',
+  ]) {
+    assert.throws(() => parseAgentDeclaration('/tmp/bad.md', badFrontmatter), error => error.reason === 'frontmatter');
+  }
+  for (const badTools of [
+    '---\nname: bad-obj\ntools: { read: true }\n---\n',
+    '---\nname: bad-quote\ntools: "read\n---\n',
+    '---\nname: bad-num\ntools: 123\n---\n',
+    '---\nname: bad-bool\ntools: true\n---\n',
+    '---\nname: bad-array\ntools: [1, 2]\n---\n',
+    '---\nname: bad-map\ntools:\n  nested: value\n---\n',
+  ]) {
+    assert.throws(() => parseAgentDeclaration('/tmp/bad-tools.md', badTools), error => error.reason === 'tools');
+  }
+});
+
+test('classifies unresolved, inactive, hidden, nonliteral unverified, contact_supervisor, and missing extensions', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-agent-tools-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'present-ext.ts'), 'export default function () {}\n');
+  const agentFile = join(dir, 'agent.md');
+  const declaration = parseAgentDeclaration(
+    agentFile,
+    [
+      '---',
+      'name: classifier-fixture',
+      'tools: read, Read, grep, hidden_tool, mcp:docs/search, +bash, -write, ./local.ts, contact_supervisor',
+      'subagentOnlyExtensions: ./present-ext.ts, ./missing-ext.ts, npm:external-ext',
+      '---',
+    ].join('\n'),
+  );
+  const snapshot = [
+    { name: 'read', exposure: 'direct' },
+    { name: 'grep', exposure: 'direct' },
+    { name: 'hidden_tool', exposure: 'hidden' },
+    { name: 'subagent', exposure: 'direct' },
+  ];
+  const check = checkAgentTools(declaration, snapshot, new Set(['read', 'subagent']));
+  assert.equal(check.kind, 'checked');
+  assert.deepEqual(check.unresolved, ['Read', 'hidden_tool']);
+  assert.deepEqual(check.inactive, ['grep']);
+  assert.deepEqual(check.unverified, ['mcp:docs/search', '+bash', '-write', './local.ts', 'npm:external-ext']);
+  assert.deepEqual(check.missingExtensions, ['./missing-ext.ts']);
+
+  const withoutSubagent = checkAgentTools(declaration, [{ name: 'read', exposure: 'direct' }], new Set(['read']));
+  assert.equal(withoutSubagent.kind, 'checked');
+  assert.ok(withoutSubagent.unresolved.includes('contact_supervisor'));
+
+  const lines = formatAgentChecks([check, { kind: 'unavailable', file: join(dir, 'broken.md'), reason: 'frontmatter' }]);
+  const text = lines.join('\n');
+  assert.match(text, /Packaged agent tools: 1 checked, 1 unavailable; current parent registry only\./);
+  assert.match(text, /classifier-fixture: unresolved \[Read, hidden_tool\]; inactive \[grep\]; unverified \[mcp:docs\/search, \+bash, -write, \.\/local\.ts, npm:external-ext\]; missing extensions \[\.\/missing-ext\.ts\]\./);
+  assert.match(text, /broken\.md: unavailable \(frontmatter\)\./);
+  assert.match(text, /Child tools, overrides and launch eligibility are unverified\./);
+});
+
+test('enforces manifest containment, skips chain files, and rejects unreadable or nonregular inventory entries', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-agent-inv-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const outside = join(dir, 'outside');
+  const pkgRoot = join(dir, 'pkg');
+  const agentsDir = join(pkgRoot, 'agents');
+  mkdirSync(outside, { recursive: true });
+  mkdirSync(agentsDir, { recursive: true });
+  writeFileSync(join(outside, 'secret.md'), '---\nname: secret\ntools: read\n---\n');
+  symlinkSync(outside, join(pkgRoot, 'escaped'));
+  writeFileSync(
+    join(pkgRoot, 'package.json'),
+    JSON.stringify({ pi: { subagents: { agents: ['./agents', './escaped', '../outside', './missing-dir'] } } }),
+  );
+  writeFileSync(join(agentsDir, 'good.md'), '---\nname: good\ntools: read\n---\n');
+  writeFileSync(join(agentsDir, 'sample.chain.md'), '---\nname: chain\n---\n');
+  symlinkSync(join(outside, 'secret.md'), join(agentsDir, 'linked.md'));
+  mkdirSync(join(agentsDir, 'subdir.md'));
+  writeFileSync(join(agentsDir, 'bad-frontmatter.md'), 'not yaml');
+  writeFileSync(join(agentsDir, 'bad-tools.md'), '---\nname: bad-tools\ntools: 42\n---\n');
+
+  const results = inspectPackageAgents(pkgRoot, new Set(['read']), new Set(['read']));
+  const unavailable = results.filter(item => item.kind === 'unavailable');
+  const checked = results.filter(item => item.kind === 'checked');
+  assert.equal(checked.length, 1);
+  assert.equal(checked[0].agent.name, 'good');
+  assert.equal(unavailable.filter(item => item.reason === 'inventory').length, 3);
+  assert.equal(unavailable.filter(item => item.reason === 'read').length, 2);
+  assert.equal(unavailable.filter(item => item.reason === 'frontmatter').length, 1);
+  assert.equal(unavailable.filter(item => item.reason === 'tools').length, 1);
+  assert.equal(results.some(item => item.kind === 'checked' && item.agent.name === 'chain'), false);
+
+  const emptyDir = join(dir, 'empty-agents');
+  mkdirSync(emptyDir);
+  assert.deepEqual(inspectPackagedAgents(emptyDir, new Set(), new Set()), [
+    { kind: 'unavailable', file: emptyDir, reason: 'inventory' },
+  ]);
+  assert.deepEqual(inspectPackagedAgents(join(dir, 'does-not-exist'), new Set(), new Set()), [
+    { kind: 'unavailable', file: join(dir, 'does-not-exist'), reason: 'inventory' },
+  ]);
+});
