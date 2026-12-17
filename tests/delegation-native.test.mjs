@@ -87,7 +87,7 @@ test('packed RPC /pstack doctor reports unresolved tools, missing extensions, ma
   const client = rpc({ dir: sameClientDir, ...sameIso });
   try {
     const withBroken = await invokeDoctor(client, sameIso);
-    assert.match(withBroken, /Feature flags: pstack-plan off, pstack-idle-compact off\./);
+    assert.match(withBroken, /Feature flags: pstack-plan off, pstack-ask off, pstack-idle-compact off\./);
     assert.match(withBroken, /Packaged agent tools: 8 checked, 1 unavailable; current parent registry only\./);
     assert.match(withBroken, /fixture-broken: unresolved \[fixture_missing\]; missing extensions \[\.\.\/\.\.\/extensions\/pstack\/missing-fixture\.ts\]\./);
     assert.match(withBroken, /fixture-nested: unresolved \[nested_missing\]\./);

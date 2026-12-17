@@ -104,6 +104,18 @@ Two native extension flags are off by default and are read at session start. The
 
 See [saved plans and idle compaction](reference/plans.md) for the data shape, revision and stale-write rules, branch and fork behavior, privacy limits, and the native abort caveat. `/pstack doctor` reports both flags passively; it never compacts or repairs state.
 
+## Structured questions
+
+`--pstack-ask` is an off-by-default boolean flag read at session start. It registers the `pstack_ask` tool ("Ask operator"), which shows 1 to 8 questions one at a time as Pi dialogs. Each question has an `id`, `question` text, up to 12 `options`, an optional `recommended` index (marked in the label), `allow_custom` (default true, adds "Type my own answer"), and `allow_multiple` (default false, repeats the choice until "Done" with no duplicates). An empty `options` list asks for free text.
+
+The result is one `id: answer` line per question. If the operator cancels or the run aborts, the result lists the answers so far and says the rest were cancelled. Invalid input (duplicate ids, `recommended` out of range) is refused before any dialog. Without an interactive UI the tool returns an error that tells the model to ask a plain numbered question.
+
+Upstream pstack skills call `AskQuestion`. To route it to this tool, add the mapping below to `pstack/environment.json` (see [Harness mappings](reference/environment.md)). Without the mapping, or without the flag, the skills ask a plain question. `/pstack doctor` reports the flag.
+
+```json
+{ "version": "pi-mstack/environment/1", "mappings": { "question": { "tool": "pstack_ask" } } }
+```
+
 ## Sleep-poll guard
 
 `--pstack-no-sleep-poll` is a parent-only string flag read at session start (`off`, `warn`, or `block`; default `off`). It is independent of Poteto Mode, is not stored in `pstack/models.json` or `pstack/environment.json`, and is refused by child subagent runtimes (`PI_SUBAGENT_CHILD=1`). Invalid values disable enforcement and emit a startup diagnostic without echoing the supplied string.
