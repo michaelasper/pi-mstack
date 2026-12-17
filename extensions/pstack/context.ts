@@ -91,10 +91,25 @@ async function dispatchOperation(call: PreparedRead | PreparedWrite, callId: str
   } finally { clearTimeout(timer); signal.removeEventListener('abort', onAbort); }
 }
 
-const contextParameters = Type.Union([
-  Type.Object({ source: Type.String({ maxLength: 64 }), query: Type.String({ maxLength: 2048 }) }, { additionalProperties: false }),
-  Type.Object({ role: Type.Union([Type.Literal('docs'), Type.Literal('memory'), Type.Literal('tracker'), Type.Literal('wiki')]), operation: Type.String({ maxLength: 64 }), args: Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()])) }, { additionalProperties: false }),
-]);
+// One top-level object, not a union. Pi's Anthropic adapter sends only the top-level `properties`
+// of a tool schema, so a top-level anyOf reached the model as an empty object. Execute checks the two shapes.
+const contextParameters = Type.Object({
+  source: Type.Optional(Type.String({ maxLength: 64, description: 'Configured source id. Use with query.' })),
+  query: Type.Optional(Type.String({ maxLength: 2048, description: 'Search text for the source.' })),
+  role: Type.Optional(Type.Union([Type.Literal('docs'), Type.Literal('memory'), Type.Literal('tracker'), Type.Literal('wiki')], { description: 'Context role. Use with operation and args instead of source and query.' })),
+  operation: Type.Optional(Type.String({ maxLength: 64, description: 'Configured operation name for the role.' })),
+  args: Type.Optional(Type.Record(Type.String(), Type.Union([Type.String(), Type.Number(), Type.Boolean(), Type.Null()]), { description: 'Operation arguments.' })),
+}, { additionalProperties: false });
+
+type SourceRequest = { source: string; query: string };
+const sourceShaped = (value: object) => 'source' in value || 'query' in value;
+export function parseSourceRequest(value: Record<string, unknown>): SourceRequest | undefined {
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !keys.includes('source') || !keys.includes('query')) return undefined;
+  const { source, query } = value;
+  if (typeof source !== 'string' || typeof query !== 'string' || source.length > 64 || query.length > 2048) return undefined;
+  return { source, query };
+}
 
 export default function context(pi: ExtensionAPI) {
   let environment: Environment = { kind: 'valid', naming: 'task', glossary: [], sources: [], mappings: { reviewBots: [] } };
@@ -155,7 +170,10 @@ export default function context(pi: ExtensionAPI) {
     parameters: contextParameters,
     reachesTools: input => {
       if (environment.kind !== 'valid') return [];
-      if ('source' in input) return environment.sources.filter(s => s.id === input.source && s.kind === 'mcp').map(s => s.kind === 'mcp' ? s.tool : '');
+      if (sourceShaped(input)) {
+        const request = parseSourceRequest(input);
+        return request ? environment.sources.filter(s => s.id === request.source && s.kind === 'mcp').map(s => s.kind === 'mcp' ? s.tool : '') : [];
+      }
       try { return [prepareOperation(environment.roles ?? {}, parseRoleRequest(input)).target.tool]; } catch { return []; }
     },
     async execute(_id, params, signal, _onUpdate, ctx): Promise<RoleOutput | LegacyOutput> {
@@ -164,7 +182,7 @@ export default function context(pi: ExtensionAPI) {
         if (ctx.hasUI) ctx.ui.notify(text, 'warning');
         else process.stderr.write(`pi-mstack: ${text}\n`);
       } });
-      if (!('source' in params)) {
+      if (!sourceShaped(params)) {
         try {
           const request = parseRoleRequest(params);
           if (snapshot.kind !== 'valid' || environment.kind !== 'valid') return roleRefusal('configuration-unavailable');
@@ -176,10 +194,11 @@ export default function context(pi: ExtensionAPI) {
           return await dispatchOperation(call, _id, ctx, [signal, ctx.signal, current.signal]);
         } catch { return roleRefusal('invalid-operation'); }
       }
-      const source = snapshot.kind === 'valid' ? snapshot.sources.find(s => s.id === params.source) : undefined;
-      if (!source || Buffer.byteLength(params.query) > 2048) return { content: [{ type: 'text', text: failure() }], details: {}, isError: true };
+      const request = parseSourceRequest(params);
+      const source = request && snapshot.kind === 'valid' ? snapshot.sources.find(s => s.id === request.source) : undefined;
+      if (!request || !source || Buffer.byteLength(request.query) > 2048) return { content: [{ type: 'text', text: failure() }], details: {}, isError: true };
       try {
-        const text = await retrieve(source, params.query, ctx, [signal, ctx.signal, current.signal]);
+        const text = await retrieve(source, request.query, ctx, [signal, ctx.signal, current.signal]);
         if (current !== lifetime || current.signal.aborted) throw Error('Stale');
         return { content: [{ type: 'text', text }], details: { source: source.id } };
       } catch { return { content: [{ type: 'text', text: failure(source) }], details: { source: source.id }, isError: true }; }
