@@ -4,6 +4,10 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `--pstack-ask` flag registers a `pstack_ask` tool that asks the operator up to 8 structured questions with recommended, custom, and multiple-choice answers. Set `"mappings": { "question": { "tool": "pstack_ask" } }` in `pstack/environment.json` to route upstream `AskQuestion` steps to it. `/pstack doctor` now lists `pstack-ask` in its feature flags.
+
 ### Fixed
 
 - `pstack_context` now sends its parameters as one object schema. Pi's Anthropic adapter keeps only top-level schema properties, so models saw an empty schema and had to guess `source` and `query`. Mixed or partial requests are still refused before any dispatch.
