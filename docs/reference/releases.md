@@ -17,6 +17,7 @@ Subsequent automated publication rejects existing versions and versions no newer
 | `npm run release:check` | Checks repository guardrails, identity, public npm configuration, stable version, lockfile, and changelog. |
 | `npm run release:pack` | Checks source guardrails, metadata, and accepted generated resources, then writes an archive and manifest under `dist/`. |
 | `npm run release:verify` | Checks archive integrity, identity, version and packed changelog against the checkout. |
+| `node scripts/release.mjs published` | Rechecks the archive and compares its identity and integrity to the public registry. Retries only reads on 404 or server errors, never publication. |
 | `node scripts/release.mjs available` | Reads registry state and rejects used or non-increasing versions. Requires an existing package. |
 
 Commands accept `--tag vVERSION`; use the npm argument separator when invoking through `npm run`. Release commands require a source checkout with `package-lock.json`, which npm does not ship. Packing does not replace the full test suite.

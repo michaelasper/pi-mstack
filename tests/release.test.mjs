@@ -4,7 +4,27 @@ import { mkdtempSync, cpSync, readFileSync, writeFileSync, rmSync, appendFileSyn
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { validateRelease, validateVersionAdvance, packRelease, verifyArtifact } from '../scripts/release.mjs';
+import { validateRelease, validateVersionAdvance, packRelease, verifyArtifact, verifyPublished } from '../scripts/release.mjs';
+
+test('registry propagation retries reads only, never a mismatched or unauthorized release', async () => {
+  const artifact = { name: 'pi-mstack', version: '2.0.0', integrity: 'sha512-expected' };
+  const document = { ...artifact, dist: { integrity: artifact.integrity } };
+  const waits = [];
+  const wait = ms => waits.push(ms);
+  const replies = [new Response(null, { status: 404 }), new Response(null, { status: 503 }), Response.json(document)];
+  await verifyPublished(artifact, url => {
+    assert.equal(url, 'https://registry.npmjs.org/pi-mstack/2.0.0');
+    return replies.shift();
+  }, wait);
+  assert.deepEqual(waits, [2000, 4000]);
+  for (const change of [{ version: '1.0.0' }, { dist: {} }, { dist: { integrity: 'different' } }]) {
+    await assert.rejects(verifyPublished(artifact, () => Response.json({ ...document, ...change }), wait), /mismatch/);
+  }
+  await assert.rejects(verifyPublished(artifact, () => new Response(null, { status: 403 }), wait), /HTTP 403/);
+  assert.equal(waits.length, 2);
+  await assert.rejects(verifyPublished(artifact, () => new Response(null, { status: 404 }), wait), /HTTP 404/);
+  assert.equal(waits.length, 7);
+});
 
 function metadata() {
   return {
@@ -121,6 +141,7 @@ test('release workflow retains explicit publication and artifact verification ga
   assert.match(text, /ref: \$\{\{ needs.prepare.outputs.commit \}\}/);
   assert.match(text, /npm run release:verify -- --tag/);
   assert.match(text, /--ignore-scripts --access public --provenance/);
+  assert.ok(text.includes('node scripts/release.mjs published --tag "$RELEASE_TAG"'));
   assert.equal([...text.matchAll(/npm publish "\.\/dist\//g)].length, 2);
   assert.doesNotMatch(text, /pull_request_target|NODE_AUTH_TOKEN:|NPM_TOKEN/);
   for (const workflow of ['ci.yml', 'release.yml']) {

@@ -96,7 +96,4 @@ jobs:
       - name: Publish the verified archive using trusted publishing
         run: npm publish "./dist/pi-mstack-${RELEASE_TAG#v}.tgz" --ignore-scripts --access public --provenance
       - name: Verify the registry archive integrity
-        run: |
-          expected=$(node -p 'JSON.parse(require("node:fs").readFileSync("dist/release.json", "utf8")).integrity')
-          actual=$(npm view "pi-mstack@${RELEASE_TAG#v}" dist.integrity)
-          test "$actual" = "$expected"
+        run: node scripts/release.mjs published --tag "$RELEASE_TAG"
