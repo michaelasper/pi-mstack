@@ -52,7 +52,7 @@
   {
     "key": "resume",
     "pattern": "\\bresume\\b|\\bsteer\\b",
-    "instruction": "Use action steer with id/message for a running child, action resume for an eligible retained child, and action stop for an async child. Resume is authoritative and may reject. No silent execution-mode fallback."
+    "instruction": "Use `subagent_steer({ id, message })` for a running child, `subagent_resume({ id, message })` for an eligible retained child, and `subagent_stop({ ids: [id] })` for an async child. Resume is authoritative and may reject. No silent execution-mode fallback."
   },
   {
     "key": "file_attachments",
