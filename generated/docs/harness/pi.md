@@ -66,7 +66,7 @@ Use async true. Keep the parent alive for completion delivery. Inspect retained 
 
 ### resume
 
-Use action steer with id/message for a running child, action resume for an eligible retained child, and action stop for an async child. Resume is authoritative and may reject. No silent execution-mode fallback.
+Use `subagent_steer({ id, message })` for a running child, `subagent_resume({ id, message })` for an eligible retained child, and `subagent_stop({ ids: [id] })` for an async child. Resume is authoritative and may reject. No silent execution-mode fallback.
 
 ### file_attachments
 

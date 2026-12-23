@@ -150,5 +150,8 @@ test('packed Task mapping includes file-backed kickoff, top-level options, cwd g
   assert.equal(example.timeoutMs, 120000);
   assert.equal(example.options, undefined);
   assert.match(taskSection, /subagent_agents.*subagent_status.*subagent_workflow/);
-  assert.doesNotMatch(taskSection, /subagents_enable/);
+  assert.doesNotMatch(adapter, /subagents_enable|action (?:steer|resume|stop)\b/);
+  for (const call of ['subagent_steer({ id, message })', 'subagent_resume({ id, message })', 'subagent_stop({ ids: [id] })']) {
+    assert.ok(adapter.includes(call), call);
+  }
 });

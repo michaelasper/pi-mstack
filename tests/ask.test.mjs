@@ -98,11 +98,26 @@ test('empty options asks for free text', async () => {
   assert.deepEqual(result.details.answers, [{ id: 'a', answers: ['hello'], custom: true }]);
 });
 
+test('answer separators, quotes and terminal controls stay unambiguous', async () => {
+  const single = await feature(script('a; b').ui).run({ questions: [q({ options: ['a; b'] })] });
+  const multi = await feature(script('"a', 'b"').ui).run({ questions: [q({ options: ['"a', 'b"'], allow_custom: false, allow_multiple: true })] });
+  assert.equal(single.content[0].text, 'a: "a; b"');
+  assert.notEqual(single.content[0].text, multi.content[0].text);
+  const raw = 'line\nnext\u009b2J\u2028end';
+  const s = script('Type my own answer', raw, 'Done');
+  const custom = await feature(s.ui).run({ questions: [q({ allow_multiple: true })] });
+  assert.equal(custom.content[0].text, 'a: "line\\nnext\\u009b2J\\u2028end"');
+  assert.doesNotMatch(s.seen.at(-1).title, /[\u009b\u2028]/);
+  assert.deepEqual(custom.details.answers[0].answers, [raw]);
+});
+
 test('invalid input is refused before any dialog', async () => {
   const bad = [
     [{ questions: [q({ recommended: 2 })] }, /recommended/],
     [{ questions: [q({ recommended: -1 })] }, /recommended/],
     [{ questions: [q(), q()] }, /duplicated/],
+    [{ questions: [q(), q({ id: 'b', question: '\x1b[2JPick?' })] }, /question must/],
+    [{ questions: [q({ question: 'Choose\u009b2J' })] }, /question must/],
     [{ questions: [q({ id: '  ' })] }, /id/],
     [{ questions: [q({ id: 'a\nb' })] }, /id/],
     [{ questions: [q(), q({ id: 'b', options: ['Done '] })] }, /options/],

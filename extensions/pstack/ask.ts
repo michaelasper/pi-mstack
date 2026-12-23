@@ -36,7 +36,7 @@ export function validate(params: AskParameters): string | undefined {
     if (typeof q?.id !== 'string' || !validLabel(q.id) || q.id.includes(':') || q.id.length > 64) return `${name} id must be a trimmed, single-line label of 1 to 64 characters without a colon.`;
     if (ids.has(q.id)) return `Question id ${q.id} is duplicated.`;
     ids.add(q.id);
-    if (typeof q.question !== 'string' || !q.question.trim() || q.question.length > 1000) return `${name} question must be 1 to 1000 characters.`;
+    if (typeof q.question !== 'string' || !q.question.trim() || unsafeLabel.test(q.question) || q.question.length > 1000) return `${name} question must be 1 to 1000 characters on one line without control characters.`;
     if (!Array.isArray(q.options) || q.options.length > maxOptions) return `${name} options must contain at most ${maxOptions} entries.`;
     if (q.options.some(option => typeof option !== 'string' || !validLabel(option) || option.length > 200)) return `${name} options must be trimmed, single-line labels of 1 to 200 characters each.`;
     if (new Set(q.options).size !== q.options.length) return `${name} options must be unique.`;
@@ -87,7 +87,11 @@ async function ask(q: Question, ctx: ExtensionToolContext, opts: Dialog): Promis
   return { id: q.id, answers, custom: usedCustom };
 }
 
-const displayAnswer = (value: string) => unsafeLabel.test(value) || value.includes(';') ? JSON.stringify(value) : value;
+function displayAnswer(value: string) {
+  if (!unsafeLabel.test(value) && !/[;"\\]/.test(value)) return value;
+  // JSON escapes C0, but not C1 terminal controls or Unicode line separators.
+  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+}
 const line = (a: Answer) => `${a.id}: ${a.answers.map(displayAnswer).join('; ')}`;
 
 export function registerAsk(pi: ExtensionAPI) {
