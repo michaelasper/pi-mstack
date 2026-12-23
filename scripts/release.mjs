@@ -67,7 +67,9 @@ export function verifyArtifact(root, tag) {
 // A successful publish can precede the version document reaching the registry edge.
 export async function verifyPublished(artifact, request = fetch, wait = delay) {
   const url = `${registry}${artifact.name}/${artifact.version}`;
-  for (let attempt = 0; ; attempt++) {
+  // 270 seconds of backoff plus at most 13 ten-second reads within the ten-minute publish job.
+  const delays = [2, 4, 8, 16, ...Array(8).fill(30)];
+  for (const seconds of [...delays, 0]) {
     const response = await request(url, { signal: AbortSignal.timeout(10000) });
     if (response.ok) {
       const pkg = await response.json();
@@ -77,10 +79,10 @@ export async function verifyPublished(artifact, request = fetch, wait = delay) {
       return;
     }
     await response.body?.cancel();
-    if (attempt >= 5 || (response.status !== 404 && response.status < 500)) {
+    if (!seconds || (response.status !== 404 && response.status < 500)) {
       throw Error(`Registry verification failed: HTTP ${response.status} at ${url}`);
     }
-    await wait(2000 * 2 ** attempt);
+    await wait(seconds * 1000);
   }
 }
 
