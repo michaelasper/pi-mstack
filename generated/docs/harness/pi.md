@@ -10,7 +10,7 @@ A substitute must satisfy the original requirement with retained evidence. Missi
 
 ### Task
 
-Use native subagent with `agent`, `task`, `label`, `async`, `model`, `cwd`, `worktree`, `output`, `action`, `id`, and `message` at the top level. Put only documented nested controls such as `timeoutMs` in `options`; never pass `options.tools` or put top-level fields inside `options`. Enable `subagents_enable` first when needed, inspect resolved definitions and required child extensions (doctor does not prove child readiness), and replace illustrative paths and `provider/model:high` with accessible absolute paths and the exact effective selector. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed.
+Use native subagent with `agent`, `task`, `label`, `async`, `model`, `cwd`, `worktree`, `output`, and `timeoutMs` at the top level. For parallel launches use `tasks` instead of `agent` and `task`. Put only documented nested controls such as `acceptance` in `options`; never pass `options.tools` or put top-level fields inside `options`. Do not send `action` or `workflow` to `subagent`. Use `subagent_agents` to list agents or inspect one by `agent`, `subagent_status` to check a run by `id`, and `subagent_workflow` for a named resource (`name`, `args`), `file`, or `script`. With codemode these tools may be exposed through scripts only. Inspect resolved definitions and required child extensions (doctor does not prove child readiness), and replace illustrative paths and `provider/model:high` with accessible absolute paths and the exact effective selector. When verified package provenance and current embedded operator rules are established via native list/get metadata (within the current configuration) for a packaged agent (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer), begin the task directly with the goal and bounded task without a worker.md read line; otherwise (for non-packaged, shadowed, prompt-overridden via agentOverrides.systemPrompt, stale, or unverifiable targets) start the task with Read <absolute-Poteto-Mode-directory>/worker.md before anything else, or report a blocker if that path cannot be supplied or accessed.
 
 For kickoffs exceeding a few hundred lines, write the authorized brief once to a child-readable file and pass a one-line `task` referencing it, keeping mandatory worker opening instructions when applicable (this is guidance, not a runtime size limit). Confirm the intended local `cwd` exists and is a directory before launch; create an explicitly managed worktree before naming its path, or use native `worktree: true` from an existing eligible repository—never guess a future worktree path.
 
@@ -24,9 +24,7 @@ Canonical `subagent` call example:
   "model": "provider/model:high",
   "cwd": "/absolute/existing-repository",
   "output": "/absolute/reports/auth.md",
-  "options": {
-    "timeoutMs": 120000
-  }
+  "timeoutMs": 120000
 }
 ```
 
@@ -68,7 +66,7 @@ Use async true. Keep the parent alive for completion delivery. Inspect retained 
 
 ### resume
 
-Use action steer with id/message for a running child, action resume for an eligible retained child, and action stop for an async child. Resume is authoritative and may reject. No silent execution-mode fallback.
+Use `subagent_steer({ id, message })` for a running child, `subagent_resume({ id, message })` for an eligible retained child, and `subagent_stop({ ids: [id] })` for an async child. Resume is authoritative and may reject. No silent execution-mode fallback.
 
 ### file_attachments
 
@@ -120,7 +118,7 @@ Read the corresponding generated SKILL.md or invoke /skill:name. pstack and setu
 
 ### loops
 
-Use pi-loop LoopCreate/List/Update/Delete for scheduled work, WorkflowCreate for durable multi-phase workflows, MonitorCreate/List/Stop for command completion, and OrchestrationCreate/Get for bounded independent-item swarms when registered against npm:pi-subagents RPC v1. Keep single delegations, chains, and scripted workflows on native subagent. Record controller IDs, stop conditions, and maxFires. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution.
+Use pi-loop LoopCreate/List/Update/Delete for scheduled work, WorkflowCreate for durable multi-phase workflows, MonitorCreate/List/Stop for command completion, and OrchestrationCreate/Get for bounded independent-item swarms when registered against npm:pi-subagents RPC v1. Use `subagent` for a single delegation and `subagent_workflow` for scripted workflows. Record controller IDs, stop conditions, and maxFires. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution.
 
 ### MCP
 
@@ -166,7 +164,7 @@ Read the separate native pi-mstack role-data section even when mode is off. Inva
 
 ## Native execution
 
-Inspect the installed subagent guide before constructing workflow calls. Use awaited runs.run and runs.all inside native workflow scripts. Bind output on each child when downstream work needs a retained report. Read actual attribution and completion status. Tool names alone do not verify agent provenance or package versions.
+Inspect pi-subagents docs/tool-reference.md before constructing subagent_workflow calls. Use awaited runs.run and runs.all inside native workflow scripts. Bind output on each child when downstream work needs a retained report. Read actual attribution and completion status. Tool names alone do not verify agent provenance or package versions.
 
 Packaged agents with embedded worker rules (poteto-agent, comment-sicko, pstack-local-explorer, pstack-local-worker, pstack-explorer, pstack-explainer) omit the `Read <path>/worker.md before anything else.` kickoff line once native list/get metadata verifies this package's definition and current embedded rules within the current configuration. Any other agent, project/user shadow, replaced prompt (including `agentOverrides.systemPrompt`), stale definition, or unverifiable target requires `Read <absolute-Poteto-Mode-directory>/worker.md before anything else.`, or reporting a blocker if that path cannot be supplied.
 

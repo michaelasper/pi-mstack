@@ -87,7 +87,7 @@ test('packed RPC /pstack doctor reports unresolved tools, missing extensions, ma
   const client = rpc({ dir: sameClientDir, ...sameIso });
   try {
     const withBroken = await invokeDoctor(client, sameIso);
-    assert.match(withBroken, /Feature flags: pstack-plan off, pstack-idle-compact off\./);
+    assert.match(withBroken, /Feature flags: pstack-plan off, pstack-ask off, pstack-idle-compact off\./);
     assert.match(withBroken, /Packaged agent tools: 8 checked, 1 unavailable; current parent registry only\./);
     assert.match(withBroken, /fixture-broken: unresolved \[fixture_missing\]; missing extensions \[\.\.\/\.\.\/extensions\/pstack\/missing-fixture\.ts\]\./);
     assert.match(withBroken, /fixture-nested: unresolved \[nested_missing\]\./);
@@ -184,10 +184,6 @@ test('SDK validates unchanged packed Task example against registered subagent to
   const extractedExample = extractTaskExample(artifact.packageRoot);
 
   await session.prompt('Inspect tools');
-  if (captures(iso.env).at(-1).tools.includes('subagents_enable')) {
-    writeFileSync(process.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagents_enable', arguments: {} }]));
-    await session.prompt('EXECUTE_TEST_PLAN enable');
-  }
   const subagentTool = session.getAllTools().find(tool => tool.name === 'subagent');
   assert.ok(subagentTool, 'subagent tool registered');
 
@@ -236,7 +232,7 @@ test('SDK validates unchanged packed Task example against registered subagent to
     const badResult = toolResults().at(-1);
     assert.equal(badResult?.isError, true, `${field} inside options must fail`);
     const text = badResult.content.map(block => block.text).join('');
-    assert.match(text, new RegExp(`'${field}' is a top-level field, not an option`));
+    assert.match(text, new RegExp(`unknown options key '${field}'`));
   }
   const newCaptures = captures(iso.env).slice(beforeBadCount);
   assert.equal(
@@ -287,10 +283,6 @@ test('installed child completes file-backed multiline brief and rejects nonexist
   });
 
   await client.turn('Inspect native tools');
-  if (captures(iso.env).at(-1).tools.includes('subagents_enable')) {
-    writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagents_enable', arguments: {} }]));
-    await client.turn('EXECUTE_TEST_PLAN enable');
-  }
 
   const example = extractTaskExample(artifact.packageRoot);
   const workerOutput = join(dir, 'worker-report.md');
@@ -344,7 +336,7 @@ test('installed child completes file-backed multiline brief and rejects nonexist
             async: false,
             model: 'mstack-test/script/model:off',
             cwd: badCwd,
-            options: { timeoutMs: 10000 },
+            timeoutMs: 10000,
           },
         },
       ]),

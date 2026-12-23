@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -63,6 +64,26 @@ export function verifyArtifact(root, tag) {
   return { ...expected, integrity: record.integrity };
 }
 
+// A successful publish can precede the version document reaching the registry edge.
+export async function verifyPublished(artifact, request = fetch, wait = delay) {
+  const url = `${registry}${artifact.name}/${artifact.version}`;
+  for (let attempt = 0; ; attempt++) {
+    const response = await request(url, { signal: AbortSignal.timeout(10000) });
+    if (response.ok) {
+      const pkg = await response.json();
+      if (pkg.name !== artifact.name || pkg.version !== artifact.version || pkg.dist?.integrity !== artifact.integrity) {
+        throw Error('Published package identity or integrity mismatch');
+      }
+      return;
+    }
+    await response.body?.cancel();
+    if (attempt >= 5 || (response.status !== 404 && response.status < 500)) {
+      throw Error(`Registry verification failed: HTTP ${response.status} at ${url}`);
+    }
+    await wait(2000 * 2 ** attempt);
+  }
+}
+
 export function packRelease(root, tag) {
   const expected = releaseMetadata(root, tag);
   assertSourceGuardrails(root);
@@ -88,13 +109,16 @@ function isEntryPoint() {
 if (isEntryPoint()) {
   try {
     const [command, ...args] = process.argv.slice(2);
-    if (!['check', 'pack', 'verify', 'available'].includes(command) || (args.length !== 0 && (args.length !== 2 || args[0] !== '--tag' || !args[1]))) throw Error('Usage: node scripts/release.mjs <check|pack|verify|available> [--tag vVERSION]');
+    if (!['check', 'pack', 'verify', 'available', 'published'].includes(command) || (args.length !== 0 && (args.length !== 2 || args[0] !== '--tag' || !args[1]))) throw Error('Usage: node scripts/release.mjs <check|pack|verify|available|published> [--tag vVERSION]');
     const root = process.cwd(), tag = args[1];
     let result;
     if (command === 'available') {
       result = releaseMetadata(root, tag);
       const published = JSON.parse(execFileSync('npm', ['view', result.name, 'versions', 'dist-tags', '--json', '--registry', registry], { encoding: 'utf8' }));
       validateVersionAdvance(result.version, published);
+    } else if (command === 'published') {
+      result = verifyArtifact(root, tag);
+      await verifyPublished(result);
     } else if (command === 'check') {
       assertSourceGuardrails(root);
       result = releaseMetadata(root, tag);

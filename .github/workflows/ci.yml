@@ -66,10 +66,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Read the reviewed upstream commit
+        id: upstream
+        run: |
+          commit=$(jq -er '.fullCommit' upstream/manifest.json)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: cursor/plugins
-          ref: 4d5593ed7f5d978ab643800443aad3d8c131d289
+          ref: ${{ steps.upstream.outputs.commit }}
           path: .cache/cursor-plugins
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

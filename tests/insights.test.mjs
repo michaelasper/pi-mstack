@@ -237,6 +237,45 @@ test('workflow requests prefer recorded launches, then literal requests, without
   assert.doesNotMatch(renderInsights(report), /PRIVATE_TASK|ignored|choose\(/);
 });
 
+test('insights counts split launches once, applies model defaults, and excludes validation and management', async t => {
+  const { root, parent } = fixture(t);
+  const log = transcript();
+  log.message('table', 'system', { sections: { 'pi-mstack-role-data': roleTable } });
+  const first = { agent: 'pstack-explorer', task: 'one' }, second = { agent: 'pstack-explainer', task: 'two', model: 'test/wrong:low' };
+  const script = `return runs.all(${JSON.stringify([first, second])});`;
+  const launch = (id, name, args, result = {}) => {
+    log.call(id, name, args);
+    log.result(id, name, result);
+  };
+  launch('agents', 'subagent_agents', { agent: first.agent });
+  launch('resume', 'subagent_resume', { id: 'old-run', message: 'more' });
+  launch('validate', 'subagent_workflow', { script, validate: true });
+  launch('batch', 'subagent', { tasks: [first, second], model: selector }, { nestedCalls: { complete: true, calls: [
+    { id: 'batch/1', name: 'subagent_launch', status: 'ok', arguments: first },
+  ] } });
+  launch('chain', 'subagent', { options: { chain: [first, { parallel: [second] }] }, model: selector });
+  launch('source', 'subagent_workflow', { script, options: { model: selector } });
+  launch('named', 'subagent_workflow', { name: 'review', options: { model: selector } }, { nestedCalls: { complete: true, calls: [
+    { id: 'named/1', name: 'subagent_launch', status: 'ok', arguments: first },
+  ] } });
+  for (const [id, args] of [['inline', { options: { model: selector } }], ['file', { file: './workflow.js' }]]) {
+    log.message(`${id}-call`, 'assistant', { content: [
+      ...textContent('```js workflow\n' + script + '\n```'), { type: 'toolCall', name: 'subagent_workflow', id, arguments: args },
+    ] });
+    log.result(id, 'subagent_workflow', { isError: id === 'file' });
+  }
+  writeSession(parent, header('parent'), log.entries);
+  const report = await analyze(root);
+  assert.deepEqual(report.launchRequests, { single: 0, batch: 2, workflow: 4 });
+  assert.deepEqual(report.launchOutcomes, { accepted: 5, failed: 1, unresolved: 0 });
+  assert.equal(report.tools.subagent_workflow.calls, 5);
+  assert.deepEqual({ ...report.launchesByRequestedModel }, { [selector]: 5, 'test/wrong:low': 4 });
+  assert.deepEqual(report.adherence, { exact: 5, mismatch: 4, omitted: 0, blocked: 0, unknown: 0 });
+  assert.equal(report.workflowLiteralRequests, 4);
+  assert.equal(report.diagnostics['workflows without child evidence'], 1);
+  assert.equal(report.diagnostics['unsupported subagent requests'], undefined);
+});
+
 test('insights normalizes shell failures, matches results on ancestry, and counts observed scheduler operations', async t => {
   const { root, parent } = fixture(t);
   const log = transcript();

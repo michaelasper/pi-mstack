@@ -71,21 +71,21 @@ function fixture(t, { overflow = false, workflow = false } = {}) {
     }
   });
   const plan = (name, args) => writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name, arguments: args }]));
-  const subagent = async args => {
-    plan('subagent', args);
+  const call = async (name, args) => {
+    plan(name, args);
     const start = client.records.length;
     await client.turn('EXECUTE_TEST_PLAN observe launch');
-    const event = client.records.slice(start).find(e => e.type === 'tool_execution_end' && e.toolName === 'subagent');
+    const event = client.records.slice(start).find(e => e.type === 'tool_execution_end' && e.toolName === name);
     assert.ok(event, client.stderr());
     return event;
   };
-  const enable = async () => {
-    await client.turn('Inspect the native launch tool');
-    if (requests().at(-1).tools.includes('subagents_enable')) {
-      plan('subagents_enable', {});
-      await client.turn('EXECUTE_TEST_PLAN enable launch tool');
+  const inspect = async () => {
+    await client.turn('Inspect the native launch tools');
+    const request = requests().at(-1);
+    for (const name of ['subagent', 'subagent_agents', 'subagent_workflow']) {
+      assert.ok(request.tools.includes(name), `${name} active on first turn: ${client.stderr()}`);
+      assert.ok(request.providerTools.some(tool => tool.name === name), `${name} declared on first turn`);
     }
-    assert.ok(requests().at(-1).tools.includes('subagent'), client.stderr());
   };
   const summary = async (route = '/pstack roles --usage') => {
     const count = requests().length, before = await entries(), start = client.records.length;
@@ -96,13 +96,13 @@ function fixture(t, { overflow = false, workflow = false } = {}) {
     assert.ok(report, client.stderr());
     return report.message;
   };
-  return { ...iso, dir, client, entries, requests, config, plan, subagent, enable, summary };
+  return { ...iso, dir, client, entries, requests, config, call, inspect, summary };
 }
 
 const text = event => event.result.content.filter(block => block.type === 'text').map(block => block.text).join('\n');
 const custom = entries => entries.filter(e => e.type === 'custom' && e.customType === roleLaunchType).map(e => e.data);
 const observations = event => event.result.details?.[roleUsageKey];
-const launch = (role, model) => ({ agent: 'poteto-agent', async: false, options: { acceptance: noAcceptance, timeoutMs: 15000 }, task: `Read worker.md first.\n${role ? `pstack-role: ${role}\n` : ''}NATIVE_CHILD`, ...(model === undefined ? {} : { model }) });
+const launch = (role, model) => ({ agent: 'poteto-agent', async: false, timeoutMs: 15000, options: { acceptance: noAcceptance }, task: `Read worker.md first.\n${role ? `pstack-role: ${role}\n` : ''}NATIVE_CHILD`, ...(model === undefined ? {} : { model }) });
 
 function assertRestatement(request, expected) {
   const messages = request.messages.map(m => JSON.stringify(m));
@@ -115,12 +115,12 @@ function assertRestatement(request, expected) {
 
 test(`packed Pi ${piVersion} checks launches without blocking and reports durable branch usage`, { timeout: 90000 }, async t => {
   const f = fixture(t);
-  await f.enable();
+  await f.inspect();
   assert.match(f.requests()[0].system, /pstack-role: <exact role name>/);
   const sessionPath = (await f.client.send('get_state')).sessionFile;
   const anchor = (await f.entries()).find(e => e.message?.role === 'user');
 
-  const mismatch = await f.subagent(launch('bug-fix', 'mstack-test/script/model:high'));
+  const mismatch = await f.call('subagent', launch('bug-fix', 'mstack-test/script/model:high'));
   assert.equal(mismatch.isError, false, JSON.stringify(mismatch));
   assert.equal(mismatch.result.details.mode, 'single');
   assert.deepEqual(mismatch.result.structuredContent, { fixture: 'native result' });
@@ -133,19 +133,19 @@ test(`packed Pi ${piVersion} checks launches without blocking and reports durabl
   assert.ok(JSON.stringify(providerResult).includes(notice), 'the model receives the notice');
   const branchCut = (await f.entries()).find(e => e.message?.role === 'user' && JSON.stringify(e.message.content).includes('observe launch'));
 
-  const omitted = await f.subagent(launch('bug-fix'));
+  const omitted = await f.call('subagent', launch('bug-fix'));
   assert.equal(omitted.isError, false, JSON.stringify(omitted));
   assert.equal(observations(omitted)[0].reason, 'omitted-model');
   assert.match(text(omitted), /requested \(omitted\)/);
   const beforeMatches = custom(await f.entries());
   for (const [role, model, status] of [['bug-fix', otherModel, 'matched'], ['feature, refactoring', scriptModel, 'matched'], [undefined, scriptModel, 'unknown']]) {
-    const event = await f.subagent(launch(role, model));
+    const event = await f.call('subagent', launch(role, model));
     assert.equal(event.isError, false, JSON.stringify(event));
     assert.ok(!text(event).includes(notice));
     assert.deepEqual(event.result.structuredContent, { fixture: 'native result' });
     assert.equal(observations(event)[0].status, status);
   }
-  const management = await f.subagent({ action: 'list' });
+  const management = await f.call('subagent_agents', { agent: 'poteto-agent' });
   assert.equal(management.isError, false, JSON.stringify(management));
   assert.equal(observations(management), undefined);
   assert.ok(!text(management).includes(notice));
@@ -181,11 +181,11 @@ test(`packed Pi ${piVersion} checks launches without blocking and reports durabl
 
 test(`packed Pi ${piVersion} folds workflow child observations into the parent result`, { timeout: 60000 }, async t => {
   const f = fixture(t, { workflow: true });
-  await f.enable();
-  writeFileSync(join(f.dir, 'role-workflow.js'), `const explorer = await runs.run('explore', ${JSON.stringify({ agent: 'pstack-explorer', model: scriptModel, task: 'NATIVE_CHILD', acceptance: noAcceptance })});
+  await f.inspect();
+  writeFileSync(join(f.dir, 'role-workflow.js'), `const explorer = await runs.run('explore', ${JSON.stringify({ agent: 'pstack-explorer', task: 'NATIVE_CHILD', acceptance: noAcceptance })});
 if (!explorer.ok) return explorer;
 return runs.run('explain', ${JSON.stringify({ agent: 'pstack-explainer', model: scriptModel, task: 'NATIVE_CHILD', acceptance: noAcceptance })});`);
-  const event = await f.subagent({ workflow: './role-workflow.js', async: false, options: { timeoutMs: 30000 } });
+  const event = await f.call('subagent_workflow', { file: './role-workflow.js', async: false, options: { model: scriptModel, timeoutMs: 30000 } });
   assert.equal(event.isError, false, JSON.stringify(event));
   assert.match(text(event), /\[pstack role check\] role "how explainer" requested mstack-test\/script\/model:off, expected mstack-test\/other:off/);
   assert.deepEqual(observations(event).map(r => [r.toolName, r.role, r.status]), [
@@ -211,7 +211,7 @@ return runs.run('explain', ${JSON.stringify({ agent: 'pstack-explainer', model: 
 
 test(`packed Pi ${piVersion} restates roles on overflow retry without persisting the restatement`, { timeout: 60000 }, async t => {
   const f = fixture(t, { overflow: true });
-  await f.enable();
+  await f.inspect();
   rmSync(f.env.MSTACK_FAIL_ONCE);
   writeFileSync(f.env.MSTACK_PLAN, '[]');
   await f.client.turn('EXECUTE_TEST_PLAN overflow and recover');

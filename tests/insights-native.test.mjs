@@ -55,17 +55,13 @@ test('packed insights scans real parent and async child transcripts, bash timeou
   const { iso, client, config, result, packageRoot } = start(t, true);
   assert.equal((await client.send('prompt', { message: '/poteto-mode' })).disposition, 'handled');
   await client.turn('Check native capabilities');
-  if (captures(iso.env).at(-1).tools.includes('subagents_enable')) {
-    writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagents_enable', arguments: {} }]));
-    await client.turn('EXECUTE_TEST_PLAN enable');
-  }
   assert.ok(captures(iso.env).at(-1).tools.includes('subagent'));
   writeFileSync(iso.env.MSTACK_CHILD_PLAN, JSON.stringify([
     { name: 'read', arguments: { path: join(packageRoot, 'generated/skills/poteto-mode/worker.md') } },
   ]));
   writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([
-    { name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN NATIVE_CHILD', model: 'mstack-test/script/model:off', async: true,
-      options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted native transcript contract' } } } },
+    { name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN NATIVE_CHILD', model: 'mstack-test/script/model:off', async: true, timeoutMs: 15000,
+      options: { acceptance: { level: 'none', reason: 'scripted native transcript contract' } } } },
     { name: 'MonitorCreate', arguments: { command: 'sleep 0.3; printf PRIVATE_MONITOR_BODY', onDone: 'PRIVATE_MONITOR_WAKE' } },
     { name: 'bash', arguments: { command: `sed -n '1p' "${join(packageRoot, 'generated/skills/poteto-mode/playbooks/bug-fix.md')}"` } },
     { name: 'bash', arguments: { command: 'printf PRIVATE_BASH_BODY; sleep 5', timeout: 1 } },

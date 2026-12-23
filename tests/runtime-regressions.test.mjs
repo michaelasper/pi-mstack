@@ -131,7 +131,7 @@ test('merged settings are observations when trusted project scope replaces user 
   assert.match(doctor, /subagent: present/);
   writeFileSync(run.iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagent', arguments: {
     agent: 'comment-sicko', task: 'NATIVE_CHILD project-replaces-user', async: false, model: 'mstack-test/script/model:off',
-    options: { timeoutMs: 10000, acceptance: { level: 'none', reason: 'scripted native precedence regression' } },
+    timeoutMs: 10000, options: { acceptance: { level: 'none', reason: 'scripted native precedence regression' } },
   } }]));
   await client.turn('EXECUTE_TEST_PLAN launch');
   const result = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent').at(-1);

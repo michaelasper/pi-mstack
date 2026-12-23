@@ -14,7 +14,7 @@ test('tarball preserves source inventory and discoverable skill names', () => {
   const root = artifact.packageRoot;
   validateSnapshot(join(root, 'upstream/pstack'), JSON.parse(readFileSync(join(root, 'upstream/manifest.json'))));
   const names = walk(join(root, 'generated/skills')).filter(p => /^[^/]+\/SKILL.md$/.test(p));
-  assert.equal(names.length, 59);
+  assert.equal(names.length, 60);
   assert.ok(names.includes('make-bot-ui/SKILL.md'));
   assert.ok(names.includes('reframe/SKILL.md'));
   assert.ok(!walk(join(root, 'generated')).some(p => p.includes('benny')));
@@ -23,7 +23,7 @@ test('tarball preserves source inventory and discoverable skill names', () => {
 test('tarball ships local and grounding agent base templates with embedded worker rules', () => {
   const root = artifact.packageRoot;
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));
-  assert.equal(pkg.dependencies['pi-subagents'], '0.90.0');
+  assert.equal(pkg.dependencies['pi-subagents'], '0.91.0');
   assert.deepEqual(pkg.pi.subagents.agents, ['./generated/agents']);
   const index = JSON.parse(readFileSync(join(root, 'generated/index.json')));
   const workerBytes = readFileSync(join(root, 'generated/skills/poteto-mode/worker.md'));
@@ -76,7 +76,7 @@ test('packed CLI exports source bytes, modes, visibility and license independent
   const reconstructed = join(artifact.dir, 'reconstructed');
   execFileSync(process.execPath, ['tools/upstream.mjs', 'export', '--root', root, '--destination', reconstructed], { cwd: root });
   const manifest = JSON.parse(readFileSync(join(root, 'upstream/manifest.json')));
-  assert.equal(walk(reconstructed).length, 642);
+  assert.equal(walk(reconstructed).length, 643);
   for (const r of manifest.records) {
     assert.equal(sha(readFileSync(join(reconstructed, r.sourcePath))), r.sha256);
     assert.equal((statSync(join(reconstructed, r.sourcePath)).mode & 0o111) !== 0, r.gitMode === '100755');
@@ -193,7 +193,7 @@ test('real RPC packed mode, roles while off, busy refusal and retry, resume and 
   assert.ok(captures(iso.env).some(c => JSON.stringify(c.messages).includes('RPC_PROTOTYPE')));
   await client.send('new_session');
   const commands = (await client.send('get_commands')).commands;
-  assert.equal(commands.filter(c => c.source === 'skill').length, 59);
+  assert.equal(commands.filter(c => c.source === 'skill').length, 60);
   assert.equal((await client.send('prompt', { message: '/poteto-mode' })).disposition, 'handled');
   await client.send('prompt', { message: '/poteto-mode' });
   assert.equal((await client.send('get_entries')).entries.filter(e => e.customType === 'pi-mstack/mode').length, 1);

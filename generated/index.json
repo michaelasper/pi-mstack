@@ -67,16 +67,16 @@
   },
   {
     "path": "docs/harness/pi.md",
-    "sha256": "b5cc0e890b27a9175a3e75e9273bde4fd965226da5a151bfff40dafc5cdc48af",
+    "sha256": "272cc8da7716359c415a3d9ba3534aadeba75eb9ec660844216f517acafc2c72",
     "gitMode": "100644",
-    "sourceHash": "1946c67e44c0bf00f4a2ac0c9a009e58ae4ba56a59fdf213bae0bf2c34bc3bb4",
+    "sourceHash": "63ada4a480751ecd696aec8965352c37febd89021c037af1efed0a8189459041",
     "adapterId": "mapping-registry"
   },
   {
     "path": "host-coverage.json",
-    "sha256": "81c30711d87c6321e6ca1ec5318025ae8efd1870f7e3d48f8522a27e28648839",
+    "sha256": "9b02aecc98f6502c8f72386f4dde1e381e8ea5127a5285782c74cf44c07623fa",
     "gitMode": "100644",
-    "sourceHash": "1946c67e44c0bf00f4a2ac0c9a009e58ae4ba56a59fdf213bae0bf2c34bc3bb4",
+    "sourceHash": "63ada4a480751ecd696aec8965352c37febd89021c037af1efed0a8189459041",
     "adapterId": "scanner"
   },
   {
@@ -234,6 +234,13 @@
     "adapterId": "pi-prose"
   },
   {
+    "path": "skills/no-prose/SKILL.md",
+    "sha256": "858328b07731d1d9be7b4655da499f1afd5abbf3c2b72e75e18c70edda2c421c",
+    "gitMode": "100644",
+    "sourceHash": "95434ab1187858c5f8025a2186d8dbef1b0791d3ea184e246fc1e6b8bbb8d070",
+    "adapterId": "exact:skills/no-prose/SKILL.md"
+  },
+  {
     "path": "skills/poteto-help/references/prompting.md",
     "sha256": "bb0dcc9cf96c39b1b959fd2537b575e5ca35e378588fee04cc1afed3f064a259",
     "gitMode": "100644",
@@ -242,16 +249,16 @@
   },
   {
     "path": "skills/poteto-help/references/recipes.md",
-    "sha256": "f384784e6b84ac73dbbe818a40be6a19097ec0ad9a77992c53cec0547540dff0",
+    "sha256": "6cc12e364df16a264619e830a9bac423db5a50254ec17d972f8075f244e82eb4",
     "gitMode": "100644",
-    "sourceHash": "5323aca73a39a3b607c2bb22cd33551fe893563dfd4b104df838da010e9fc702",
+    "sourceHash": "2ae5ce6cfd8724a23a01e95863768aa30f2128564327a5abb688a336f31727ce",
     "adapterId": "pi-prose"
   },
   {
     "path": "skills/poteto-help/SKILL.md",
-    "sha256": "275d6c8c8b7a59dccb9a91469b375d87d905fa2fdaa3f095778213cd4f4e01c7",
+    "sha256": "897063043f5991cd159dac9d6761a8295e47e2f8ee27c7230866deff593e5aab",
     "gitMode": "100644",
-    "sourceHash": "44de18df5fd7ff21673e9ea83cd00f20059c0c0248a0cfbdcbd8f469a50e145b",
+    "sourceHash": "6fe8944414549949da1f4ae23935c7b238a24c54a35b77314ce30d1a40614412",
     "adapterId": "exact:skills/poteto-help/SKILL.md"
   },
   {
@@ -298,9 +305,9 @@
   },
   {
     "path": "skills/poteto-mode/playbooks/eval.md",
-    "sha256": "b94dad134b99e4809656b88df5180e384807dd0586fe529f5aef297219507c12",
+    "sha256": "255b0f84ccfec7ee2ef27fa130f7f2a16e60437bd2ad33cfe5a1446a9f8da2d6",
     "gitMode": "100644",
-    "sourceHash": "369bfda8bf305fb57bf4cabada7862c41dc21f1dc0ad7993cfcd29d0a4d99a68",
+    "sourceHash": "196940939bf05151705705e333ef73e12beabe8c362f4a4593aa69fe6705cb9f",
     "adapterId": "exact:skills/poteto-mode/playbooks/eval.md"
   },
   {
@@ -767,9 +774,9 @@
   },
   {
     "path": "skills/statechart/references/render.md",
-    "sha256": "22ab4c0572e95d8734476674af112f18446179a35b72daabfeeb0798bac258a9",
+    "sha256": "971380f5d562bc0767f250dcb66b095479458bc909368f7d84e16a3c406aeb28",
     "gitMode": "100644",
-    "sourceHash": "f2f97456246a8ee2d06e2999b347248dd9697ead0b73be3d30030eefad1e1a9b",
+    "sourceHash": "bc96fbf39d013fd8f580fba0a3a4edd49e939bf7e9c03f4f045cb6d13d897f84",
     "adapterId": "pi-prose"
   },
   {
@@ -4253,9 +4260,9 @@
   },
   {
     "path": "skills/statechart/SKILL.md",
-    "sha256": "5ade0eaf0b3d95407f256833426f74c475ea8bd17dad0b861c58a802e73aee1a",
+    "sha256": "74f9c3ea272b32b3b24ea53e633e7749d6c9f10148774551064e90d0f8244814",
     "gitMode": "100644",
-    "sourceHash": "b43d453c3ce13b94128fe3eb3bd73fab88b584799bd99e1bd1e3905dec50a62f",
+    "sourceHash": "2797da48cd8378b4667fca315d535f21340872763934db950b120ebb578f9e47",
     "adapterId": "pi-prose"
   },
   {
