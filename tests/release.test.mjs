@@ -23,7 +23,7 @@ test('registry propagation retries reads only, never a mismatched or unauthorize
   await assert.rejects(verifyPublished(artifact, () => new Response(null, { status: 403 }), wait), /HTTP 403/);
   assert.equal(waits.length, 2);
   await assert.rejects(verifyPublished(artifact, () => new Response(null, { status: 404 }), wait), /HTTP 404/);
-  assert.equal(waits.length, 7);
+  assert.deepEqual(waits.slice(2), [2000, 4000, 8000, 16000, ...Array(8).fill(30000)]);
 });
 
 function metadata() {
