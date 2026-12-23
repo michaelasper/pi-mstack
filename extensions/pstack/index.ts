@@ -9,6 +9,7 @@ import { parseImportPath, parseLegacyRoles } from './import.ts';
 
 import { sameFile } from './resources.ts';
 import { registerGoal } from './goal.ts';
+import { loopReport, registerLoopGuard } from './loops.ts';
 import { registerGrounding } from './grounding.ts';
 import { registerNaming } from './naming.ts';
 import { loadEnvironment } from './environment-config.ts';
@@ -104,9 +105,11 @@ export default function pstack(pi: ExtensionAPI) {
   }
   const playbook = registerPlaybook(pi, { ownPath, root, modeType, isEnabled, hasModeCollision: () => collisions().length > 0, onChange: syncModeState });
   const modeAvailable = (ctx: ExtensionContext) => isEnabled(ctx) && !collisions().length;
+  const resetLoops = registerLoopGuard(pi, modeAvailable);
   function syncModeState(ctx: ExtensionContext) {
     const enabled = isEnabled(ctx);
     const available = enabled && !collisions().length;
+    if (!available) resetLoops();
     playbook.syncActive(available);
     ctx.ui.setStatus('pi-mstack', enabled ? formatModeStatus(playbook.resolve(ctx), enabled) : undefined);
     return available;
@@ -157,7 +160,7 @@ export default function pstack(pi: ExtensionAPI) {
     const task = match[1]?.trim() ?? '';
     if (!setMode(ctx, task !== 'off')) return { action: 'handled' };
     if (!task || task === 'off') {
-      report(ctx, task === 'off' ? 'Poteto Mode disabled.' : 'Poteto Mode enabled.');
+      report(ctx, task === 'off' ? ['Poteto Mode disabled.', loopReport(ctx.sessionManager.getBranch(), true)].filter(Boolean).join('\n') : 'Poteto Mode enabled.');
       return { action: 'handled' };
     }
     const path = pi.getCommands().find(c => c.name === 'skill:poteto-mode')!.sourceInfo.path;
@@ -198,9 +201,13 @@ export default function pstack(pi: ExtensionAPI) {
     sections['pi-mstack-role-data'] = table + '\n' + roleLaunchGuidance + '\n' + policyStatus(pi.getSettings(), ctx.isProjectTrusted(), table);
   });
   pi.registerCommand('pstack', {
-    description: 'Report diagnostics, roles --usage, or local usage (insights), or set default mode with default on/off.',
+    description: 'Report diagnostics, loops, roles --usage, or local usage (insights), or set default mode with default on/off.',
     handler: async (args, ctx) => {
       const arg = args.trim();
+      if (/^loops(?:\s|$)/.test(arg)) {
+        if (ownsResources(ctx)) report(ctx, arg === 'loops' ? loopReport(ctx.sessionManager.getBranch()) : 'Usage: /pstack loops', arg !== 'loops');
+        return;
+      }
       if (/^insights(?:\s|$)/.test(arg)) {
         if (ownsResources(ctx)) await runInsights(arg.slice('insights'.length), ctx, getAgentDir(), (message, error) => report(ctx, message, error));
         return;

@@ -2,6 +2,7 @@ import { sameFile } from './resources.ts';
 import { getAgentDir, type ExtensionAPI, type ExtensionContext, type SessionEntry } from '@earendil-works/pi-coding-agent';
 import { loadEnvironment } from './environment-config.ts';
 import { nameSession } from './naming.ts';
+import { loopReport } from './loops.ts';
 
 export const goalType = 'pi-mstack/goal';
 type Goal = { version: 1; text: string | null };
@@ -47,7 +48,8 @@ export function registerGoal(pi: ExtensionAPI, ownPath: string, report: (ctx: Ex
     }
     const goal = branchGoal(ctx.sessionManager.getBranch());
     const value = goal === 'unsupported' ? 'Unsupported goal state. Set or clear explicitly to replace it.' : goal?.text ? `Goal: ${goal.text}` : 'No active branch goal.';
-    report(ctx, value + '\nNative metadata-only persistence. A fresh session without conversation is memory-only until Pi persists the session.');
+    const cleanup = command.action === 'set' && command.text === null ? loopReport(ctx.sessionManager.getBranch(), true) : '';
+    report(ctx, [value, 'Native metadata-only persistence. A fresh session without conversation is memory-only until Pi persists the session.', cleanup].filter(Boolean).join('\n'));
   };
   pi.registerCommand('goal', { description: 'Show or set branch intent without inference. Use --clear to clear.', handler: handle });
   pi.on('input', async (event, ctx) => {

@@ -71,6 +71,7 @@ Multiline short prompts and saved defaults require version 0.2.0 or later. The a
 | `/pstack default` | Reports the saved default without changing it. |
 | `/setup-pstack` | Opens transactional setup, or reports instructions headlessly. |
 | `/setup-pstack import <path>` | Previews and replaces roles from a strict legacy layout. |
+| `/pstack loops` | Lists outstanding loop and monitor observations on the current branch without inference. |
 | `/pstack doctor` | Reports mode, roles, role launch usage, collisions, observable dependency tools, and packaged agent tool checks. |
 | `/pstack roles --usage` | Reports matched, mismatched, and unknown launches on the current branch without inference. |
 | `/pstack insights [--days N] [--samples] [--suggest]` | Writes a private [local usage and friction report](reference/insights.md). Only confirmed suggestions send aggregate numbers to a model. |
@@ -82,6 +83,18 @@ The extension commands are `setup-pstack`, `pstack`, and `goal`. Mode routes use
 Mode entries use custom type `pi-mstack/mode` with version `1`. The latest explicit mode entry among active-branch ancestors determines the current state; otherwise the saved default applies. Even an explicit off while already off is recorded, so enabling the default later cannot undo it. Default changes affect new sessions and existing branches without explicit entries. Invalid configuration never enables the default or gets overwritten by the toggle. The extension sets separate system-prompt sections for mode and role data. It does not replace the host prompt, launch children, or intercept unrelated delegation.
 
 Doctor reports tool presence or inactivity from public metadata, and checks packaged agent tool and extension path declarations from `package.json` `pi.subagents.agents` against the current parent registry snapshot. It does not inspect user or project agent overrides, execute child extensions, or prove future child readiness. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect `subagent_agents` metadata before claiming the bundled definition's restrictions.
+
+## Loop hygiene
+
+Run `/pstack loops` to see the most recent 20 outstanding controllers observed on this session branch. Each row shows its ID, prompt or monitor description, observed wakes, and last reported state. Idle loops also show their completion criteria and unchanged update count. Monitor commands and output are not copied into the view.
+
+This is a transcript view, not a live inventory or proof of ownership. It pairs top-level `LoopCreate` and `MonitorCreate` calls with successful pi-loop result cards and follows updates, pauses, stops, and visible wakes. It can include inherited history and stale IDs. It misses nested calls, menu actions, and unrecorded completions. Workflows and orchestrations have separate native controls. Use `LoopList` and `MonitorList` for current status.
+
+In Poteto Mode, start a dynamic loop with `triggerType: "idle"` and `trigger: "idle"`. The first continuing `LoopUpdate` needs nonblank `doneCriteria`. If blocked, retry with the overall stop condition. A pause or completion is never blocked for missing criteria. Scheduled loops cannot accept this field.
+
+After three consecutive continuing updates with no change in state or metrics, the default is to warn, not stop. Omitted fields keep their prior values. A changed goal or completion criterion also resets the count. For a hard limit, start Pi with `--pstack-loop-stall-limit=3` (1–100). This authorizes replacing the threshold update with a native pause instead of scheduling another wake. Review the loop in `/loop` before resuming. Use warnings only for intentionally quiet waits.
+
+The guard applies only to direct tool calls for idle loops created under Poteto Mode in the current runtime with the packaged pi-loop tools. It does not take over existing loops on reload, fork, or tree navigation. Turning mode off disarms it. Neither `/goal --clear` nor `/poteto-mode off` cancels anything. Both show a cleanup reminder when there are outstanding observations. Verify IDs first, then use `/loop` → **View loops** to pause or delete a loop, or `MonitorStop` to stop a running monitor.
 
 ## Role launch usage
 
