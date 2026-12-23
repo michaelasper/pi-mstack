@@ -4,9 +4,15 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-23
+
 ### Added
 
 - `/pstack loops` shows branch-observed loops and monitors. New Poteto Mode idle loops require completion criteria to continue and warn after three unchanged updates. `--pstack-loop-stall-limit=N` opts into a native pause instead. Clearing a goal or disabling mode offers manual cleanup guidance (#53).
+
+### Fixed
+
+- Release verification waits longer for a new version to appear on npm. Only registry reads are retried, never publication.
 
 ## [2.0.0] - 2026-12-23
 
