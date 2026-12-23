@@ -125,6 +125,12 @@ test('documented acquisition command uses the installed Pi shell session API', a
   }
 });
 
+test('packed Pi adapter distinguishes stalled progress from cancellation', () => {
+  assert.match(adapter, /nonblank `doneCriteria` on the first `LoopUpdate`/);
+  assert.match(adapter, /After three unchanged updates.*never resume it without approval/);
+  assert.match(adapter, /verify live IDs with LoopList or MonitorList/);
+});
+
 test('packed Task mapping includes file-backed kickoff, top-level options, cwd guidance, and canonical JSON example', () => {
   const taskMatch = adapter.match(/### Task\n\n([\s\S]*?)\n### AskQuestion/);
   assert.ok(taskMatch, '### Task section present in generated adapter');

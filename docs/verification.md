@@ -49,6 +49,7 @@ These are identity observations before tests, not execution attestation, proof t
 
 | Contract | Executable evidence |
 | --- | --- |
+| Loop hygiene | `tests/loops.test.mjs` covers branch reconstruction, controller scope and stall limits. `tests/loops-native.test.mjs` exercises a packed idle loop, missing criteria, a native pause, and inference-free manual cleanup reminders against pi-loop. It does not assert live branch ownership or automatic cancellation. |
 | Operator questions | `tests/ask.test.mjs` and `tests/ask-native.test.mjs` check validation, cancellation, flag gating and packed RPC dialogs. |
 | Pinned source | `tests/importer.test.mjs` checks 643 records, 60 top-level skills, five executable source files, hashes, and modes. |
 | Repository guardrails | `tests/guardrails.test.mjs` injects forbidden imports, malformed source, stale guidance, lock drift, and missing verification targets into isolated fixtures. |

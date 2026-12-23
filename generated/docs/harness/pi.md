@@ -118,7 +118,7 @@ Read the corresponding generated SKILL.md or invoke /skill:name. pstack and setu
 
 ### loops
 
-Use pi-loop LoopCreate/List/Update/Delete for scheduled work, WorkflowCreate for durable multi-phase workflows, MonitorCreate/List/Stop for command completion, and OrchestrationCreate/Get for bounded independent-item swarms when registered against npm:pi-subagents RPC v1. Use `subagent` for a single delegation and `subagent_workflow` for scripted workflows. Record controller IDs, stop conditions, and maxFires. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution.
+Use pi-loop LoopCreate/List/Update/Delete for scheduled work, WorkflowCreate for durable multi-phase workflows, MonitorCreate/List/Stop for command completion, and OrchestrationCreate/Get for bounded independent-item swarms when registered against npm:pi-subagents RPC v1. Use `subagent` for a single delegation and `subagent_workflow` for scripted workflows. Record controller IDs, stop conditions, and maxFires. For dynamic loops set triggerType and trigger to `idle`. Include nonblank `doneCriteria` on the first `LoopUpdate` that continues work. Report state and metrics after each wake. After three unchanged updates, reassess the approach or back off. Respect an operator stall pause; never resume it without approval. Unchanged progress alone is not a blocker or permission to delete. Use `/pstack loops` for branch observations and verify live IDs with LoopList or MonitorList before cleanup. Pi must stay active. Ordinary wakes and monitor handles are process-local; never promise exactly-once or unattended daemon execution.
 
 ### MCP
 

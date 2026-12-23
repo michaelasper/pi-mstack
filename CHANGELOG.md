@@ -4,6 +4,10 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+### Added
+
+- `/pstack loops` shows branch-observed loops and monitors. New Poteto Mode idle loops require completion criteria to continue and warn after three unchanged updates. `--pstack-loop-stall-limit=N` opts into a native pause instead. Clearing a goal or disabling mode offers manual cleanup guidance (#53).
+
 ## [2.0.0] - 2026-12-23
 
 ### Migration
