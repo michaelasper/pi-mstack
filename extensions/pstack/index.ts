@@ -13,6 +13,7 @@ import { registerGrounding } from './grounding.ts';
 import { registerNaming } from './naming.ts';
 import { loadEnvironment } from './environment-config.ts';
 import { operationStatus } from './context-roles.ts';
+import { registerAsk } from './ask.ts';
 import { registerPlan } from './plan.ts';
 import { createIdleCompaction } from './idle-compaction.ts';
 import { formatAgentChecks, inspectPackageAgents } from './agent-tools.ts';
@@ -51,6 +52,8 @@ export default function pstack(pi: ExtensionAPI) {
   const naming = registerNaming(pi);
   pi.registerFlag('pstack-plan', { description: 'Enable the pstack_plan saved-plan tool', type: 'boolean', default: false });
   pi.registerFlag('pstack-idle-compact', { description: 'Compact native context once at 80 percent usage when the agent settles idle', type: 'boolean', default: false });
+  pi.registerFlag('pstack-ask', { description: 'Enable the pstack_ask structured-question tool', type: 'boolean', default: false });
+  const ask = registerAsk(pi);
   const plan = registerPlan(pi, ownPath);
   const sleepPoll = registerSleepPoll(pi, report);
   const roleUsage = registerRoleUsage(pi, path);
@@ -171,6 +174,7 @@ export default function pstack(pi: ExtensionAPI) {
     playbook.start();
     syncModeState(ctx);
     if (pi.getFlag('pstack-plan') === true) plan.start();
+    if (pi.getFlag('pstack-ask') === true) ask.start();
     sleepPoll.start(ctx);
     idleCompactEnabled = pi.getFlag('pstack-idle-compact') === true;
     idleCompaction.reset();
@@ -235,7 +239,7 @@ export default function pstack(pi: ExtensionAPI) {
       const enabled = isEnabled(ctx);
       const playbookCollision = playbook.collisionDiagnostic();
       const agentChecks = inspectPackageAgents(root, tools, active);
-      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, sleepPoll.status(tools, active), ...capabilities, ...formatAgentChecks(agentChecks), groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx)), usage()].join('\n'));
+      report(ctx, [`Mode ${enabled ? 'on' : 'off'}; default ${defaultMode() ? 'on' : 'off'}.`, playbook.doctorLine(ctx, enabled), ...(playbookCollision ? [playbookCollision] : []), ...collisions(), `Feature flags: pstack-plan ${pi.getFlag('pstack-plan') === true ? 'on' : 'off'}, pstack-ask ${pi.getFlag('pstack-ask') === true ? 'on' : 'off'}, pstack-idle-compact ${pi.getFlag('pstack-idle-compact') === true ? 'on' : 'off'}. Passive availability only; doctor does not compact or repair saved plans.`, sleepPoll.status(tools, active), ...capabilities, ...formatAgentChecks(agentChecks), groundingStatus(), ...operations, 'Context availability is a passive snapshot, not authentication or future permission. Legacy sources are unclassified and are not approved explorer grants.', 'Dependency versions and resolved native agent provenance unverified. Inspect native subagent list/get metadata before claiming bundled restrictions.', `Configuration ${path}`, `Pi adapter ${adapterPath}`, `Bundled skills ${bundledSkills}`, roleData(loadConfig(path), ctx), policyStatus(pi.getSettings(), ctx.isProjectTrusted(), roleData(loadConfig(path), ctx)), usage()].join('\n'));
     },
   });
   pi.registerCommand('setup-pstack', {
