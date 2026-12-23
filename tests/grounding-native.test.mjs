@@ -27,14 +27,26 @@ const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex
 const acceptanceReport = { criteriaSatisfied: [{ id: 'criterion-1', status: 'satisfied', evidence: 'Scripted fixture returns a configured report. No source inspection or command execution is claimed.' }], changedFiles: [], testsAddedOrUpdated: [], commandsRun: [], validationOutput: [], residualRisks: ['Synthetic fixture citations are not source truth.'], manualNotes: 'Only the structured_output protocol was exercised.' };
 const domain = nonce => ({ version: 1, status: 'complete', findings: [{ claim: nonce, sources: [{ kind: 'repository', path: 'fixture-source.ts', revision: 'working-tree', firstLine: 1, lastLine: 1 }] }], limitations: ['Synthetic fixture only.'] });
 const call = value => [{ name: 'structured_output', arguments: { value, acceptanceReport } }];
+const childTools = ['contact_supervisor', 'find', 'grep', 'ls', 'read', 'structured_output'];
 
-for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 'schema-invalid', 'acceptance-invalid', 'missing-report', 'owner-none', 'owner-verified', 'owner-missing', 'explicit-rejection', 'abort', 'explainer-blocked', 'invalid-request', 'unavailable-model', 'owner-absent']) {
+function checkWorkflowTool(env, expected) {
+  const parent = captures(env).at(-1);
+  assert.equal(parent.tools.includes('subagent_workflow'), expected);
+  assert.equal(parent.providerTools.some(tool => tool.name === 'subagent_workflow'), expected);
+}
+
+for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 'schema-invalid', 'acceptance-invalid', 'missing-report', 'owner-none', 'owner-verified', 'owner-missing', 'explicit-rejection', 'abort', 'explainer-blocked', 'invalid-request', 'unavailable-model', 'owner-absent', 'workflow-disabled']) {
   test('independent npm grounding ' + version + ' ' + variant, { timeout: 60000 }, async () => {
     const dir = join(base, variant); mkdirSync(dir);
     const iso = isolated(dir, pkg, { packages: variant === 'owner-absent' ? [pkg] : [pkg, join(root, 'pi-subagents')], subagents: { orcaProgressTabs: { enabled: false } } });
     iso.args.push('-e', join(pkg, 'tests/fixtures/grounding.ts'));
     Object.assign(iso.env, { MSTACK_PLAN: join(dir, 'plan.json'), MSTACK_GROUNDING_PLAN: join(dir, 'child-plan.json'), PI_SUBAGENTS_TEMP_ROOT: join(dir, 'native-state'), PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT: join(root, '@earendil-works/pi-coding-agent') });
     if (['barrier', 'abort'].includes(variant)) iso.env.MSTACK_BARRIER = join(dir, 'release');
+    if (variant === 'workflow-disabled') {
+      const configDir = join(iso.agentDir, 'extensions/subagent');
+      mkdirSync(configDir, { recursive: true });
+      writeFileSync(join(configDir, 'config.json'), JSON.stringify({ disabledFeatures: ['workflow-scripts'] }));
+    }
     if (variant === 'explicit-rejection') iso.env.MSTACK_REJECT_LAUNCH = '1';
     const marker = join(dir, 'verified-marker');
     if (['owner-none', 'owner-missing', 'owner-verified'].includes(variant)) {
@@ -60,15 +72,16 @@ for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 
     const explaining = () => captures(iso.env).filter(c => c.system?.includes('<active_agent name="pstack-explainer"/>'));
     try {
       await client.turn('Inspect tools');
-      if (variant === 'owner-absent') {
+      const unavailable = variant === 'owner-absent' || variant === 'workflow-disabled';
+      checkWorkflowTool(iso.env, !unavailable);
+      if (unavailable) {
         const commands = await client.send('get_commands');
         assert.ok(JSON.stringify(commands).includes('pstack'));
         assert.ok(JSON.stringify(client.records).includes('pstack.ground disabled') || client.stderr().includes('pstack.ground disabled'));
-        assert.equal(captures(iso.env).some(c => c.tools.includes('subagent')), false);
+        assert.equal(captures(iso.env).some(c => c.tools.includes('subagent')), variant === 'workflow-disabled');
       } else {
-        if (captures(iso.env).at(-1).tools.includes('subagents_enable')) await plan([{ name: 'subagents_enable', arguments: {} }]);
         const args = { task: 'Fixture evidence', angles: ['first', 'second'], mode: variant === 'evidence-only' ? 'evidence-only' : 'explain', ...(variant === 'invalid-request' ? { model: 'injected' } : {}) };
-        const done = plan([{ name: 'subagent', arguments: { workflow: 'pstack.ground', args, async: false, options: { timeoutMs: 30000 } } }]);
+        const done = plan([{ name: 'subagent_workflow', arguments: { name: 'pstack.ground', args, async: false, options: { timeoutMs: 30000 } } }]);
         if (['barrier', 'abort'].includes(variant)) {
           const deadline = Date.now() + 12000;
           const firstCompleted = () => client.records.some(e => e.partialResult?.details?.workflow?.trace?.some(t => t.key === 'explore-0' && t.state === 'completed'));
@@ -79,7 +92,7 @@ for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 
           else writeFileSync(iso.env.MSTACK_BARRIER, 'release');
         }
         await done;
-        const event = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent').at(-1);
+        const event = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent_workflow').at(-1);
         writeFileSync(join(dir, 'result.json'), JSON.stringify(event ?? null, null, 2));
         const v = event?.result.details?.workflow?.value;
         if (variant === 'abort') {
@@ -109,6 +122,10 @@ for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 
         else assert.equal(v?.status, variant === 'barrier' ? 'explained' : variant === 'evidence-only' ? 'evidence-ready' : 'blocked', JSON.stringify(event));
         assert.equal(new Set(explaining().map(c => c.pid)).size, ['barrier', 'explainer-blocked'].includes(variant) ? 1 : 0);
         if (variant === 'barrier' || variant === 'evidence-only') {
+          const resource = event.result.details.workflow.resource;
+          assert.equal(resource.name, 'pstack.ground');
+          assert.equal(resource.version, 1);
+          assert.equal(resource.invocation, 'named');
           assert.equal(new Set(v.evidence.explorers.map(e => e.reference)).size, 2);
           for (const e of v.evidence.explorers) {
             assert.deepEqual(JSON.parse(readFileSync(e.reference)), e.report);
@@ -123,8 +140,8 @@ for (const variant of ['barrier', 'evidence-only', 'domain-blocked', 'refusal', 
         else assert.ok(children.length >= 2, 'negative cases must exercise real children');
         for (const c of children) {
           assert.ok(c.system.includes(workerText), `${variant} child system embeds worker.md`);
-          for (const tool of ['read', 'grep', 'find', 'ls', 'structured_output']) assert.ok(c.tools.includes(tool));
-          for (const tool of ['bash', 'edit', 'write', 'subagent', 'pstack_context']) assert.equal(c.tools.includes(tool), false);
+          assert.deepEqual([...c.tools].sort(), childTools);
+          assert.deepEqual(c.providerTools.map(tool => tool.name).sort(), childTools);
         }
       }
       assert.equal(hash(settings), before);
@@ -151,9 +168,9 @@ for (const outcome of ['complete', 'blocked']) test('independent npm grounding '
   const plan = async calls => { writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify(calls)); await client.turn('EXECUTE_TEST_PLAN'); };
   try {
     await client.turn('Inspect tools');
-    if (captures(iso.env).at(-1).tools.includes('subagents_enable')) await plan([{ name: 'subagents_enable', arguments: {} }]);
-    await plan([1, 2].map(i => ({ name: 'subagent', arguments: { workflow: 'pstack.ground', args: { task: 'Concurrent fixture ' + i, angles: ['first', 'second'], mode: 'explain' }, async: true, options: { timeoutMs: 30000 } } })));
-    const launches = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent');
+    checkWorkflowTool(iso.env, true);
+    await plan([1, 2].map(i => ({ name: 'subagent_workflow', arguments: { name: 'pstack.ground', args: { task: 'Concurrent fixture ' + i, angles: ['first', 'second'], mode: 'explain' }, async: true, options: { timeoutMs: 30000 } } })));
+    const launches = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent_workflow');
     const ids = launches.map(e => e.result.details.runId);
     assert.equal(new Set(ids).size, 2);
     const deadline = Date.now() + 20000;

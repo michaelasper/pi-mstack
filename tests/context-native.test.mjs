@@ -8,12 +8,6 @@ import { packed, isolated, captures, rpc } from './helpers.mjs';
 import { cli } from '../scripts/pi-cli.mjs';
 
 const sub = resolve('node_modules/pi-subagents');
-const subagentsVersion = JSON.parse(readFileSync(join(sub, 'package.json'), 'utf8')).version;
-const piVersion = JSON.parse(readFileSync(resolve('node_modules/@earendil-works/pi-coding-agent/package.json'), 'utf8')).version;
-const piMinor = piVersion.split('.').map(Number);
-const skipBuiltinMcpChild = subagentsVersion === '0.90.0' && (piMinor[0] > 1 || (piMinor[0] === 1 && piMinor[1] >= 10))
-  ? 'Upstream pi-subagents@0.90.0 child MCP readiness relies on codemode.reachesTools, which Pi 1.10.0 emptied in favor of registerPendingNamespace'
-  : false;
 const config = (sources, glossary = []) => ({ version: 'pi-mstack/environment/1', sources, glossary });
 const readLines = path => existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
 const toolResult = (client, name) => client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === name).at(-1);
@@ -80,9 +74,9 @@ test('native bundled children load relative context once and invoke custom tool'
   const nonce = randomUUID(); const memory = join(s.dir, 'memory'); writeFileSync(memory, 'AUTO_NONCE:' + nonce);
   writeFileSync(join(s.agentDir, 'pstack/environment.json'), JSON.stringify(config([{ id: 'local', kind: 'memory', path: memory, delivery: 'automatic' }], [{ term: 'Jira', meaning: 'LOCAL_GLOSSARY_' + nonce, availability: 'conditional' }])));
   await s.client.turn('Inspect tools');
-  if (captures(s.env).at(-1).tools.includes('subagents_enable')) await s.plan([{ name: 'subagents_enable', arguments: {} }]);
+  assert.ok(captures(s.env).at(-1).tools.includes('subagent'));
   writeFileSync(s.env.MSTACK_CHILD_PLAN, JSON.stringify([{ name: 'fixture_child_tool', arguments: { nonce } }]));
-  await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN ' + nonce, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted native execution evidence' } } } }]);
+  await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN ' + nonce, async: false, model: 'mstack-test/script/model:off', timeoutMs: 15000, options: { acceptance: { level: 'none', reason: 'scripted native execution evidence' } } } }]);
   const result = toolResult(s.client, 'subagent'); assert.equal(result?.isError, false, JSON.stringify(result));
   assert.match(JSON.stringify(result), new RegExp('CHILD_TOOL_NONCE:' + nonce));
   assert.deepEqual(readLines(s.env.MSTACK_CHILD_LOG), [{ nonce }]);
@@ -95,14 +89,14 @@ test('native bundled children load relative context once and invoke custom tool'
   }
 });
 
-test('native bundled children invoke selected stdio MCP', { timeout: 60000, skip: skipBuiltinMcpChild }, async t => {
+test('native bundled children invoke selected stdio MCP', { timeout: 60000 }, async t => {
   const s = await setup(t, 'children-mcp', packageRoot => ({ packages: [packageRoot, sub], subagents: { orcaProgressTabs: { enabled: false }, agentOverrides: { 'comment-sicko': { tools: ['read', 'grep', 'find', 'ls', 'pstack_context', 'fixture_child_tool', 'mcp:docs/search'], extensions: [join(packageRoot, 'tests/fixtures/provider.ts'), join(packageRoot, 'tests/fixtures/child-tool.ts'), join(packageRoot, 'extensions/pstack/context.ts')] } } } }));
   const nonce = randomUUID(); const memory = join(s.dir, 'memory'); writeFileSync(memory, 'AUTO_NONCE:' + nonce);
   writeFileSync(join(s.agentDir, 'pstack/environment.json'), JSON.stringify(config([{ id: 'local', kind: 'memory', path: memory, delivery: 'automatic' }, { id: 'docs', kind: 'mcp', tool: 'mcp__docs__search', queryArgument: 'query' }], [{ term: 'Jira', meaning: 'LOCAL_GLOSSARY_' + nonce, availability: 'conditional' }])));
   await s.client.turn('Inspect tools');
-  if (captures(s.env).at(-1).tools.includes('subagents_enable')) await s.plan([{ name: 'subagents_enable', arguments: {} }]);
+  assert.ok(captures(s.env).at(-1).tools.includes('subagent'));
   writeFileSync(s.env.MSTACK_CHILD_PLAN, JSON.stringify([{ name: 'fixture_child_tool', arguments: { nonce } }, { name: 'pstack_context', arguments: { source: 'docs', query: nonce } }]));
-  await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN ' + nonce, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted native execution evidence' } } } }]);
+  await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'EXECUTE_CHILD_PLAN ' + nonce, async: false, model: 'mstack-test/script/model:off', timeoutMs: 15000, options: { acceptance: { level: 'none', reason: 'scripted native execution evidence' } } } }]);
   const result = toolResult(s.client, 'subagent'); assert.equal(result?.isError, false, JSON.stringify(result));
   assert.match(JSON.stringify(result), new RegExp('CHILD_TOOL_NONCE:' + nonce)); assert.match(JSON.stringify(result), new RegExp('MCP_NONCE:' + nonce));
   assert.deepEqual(readLines(s.env.MSTACK_CHILD_LOG), [{ nonce }]);
@@ -114,11 +108,11 @@ test('default child allowlists remain narrow while relative context loads in for
   const nonce = randomUUID(); const memory = join(s.dir, 'memory'); writeFileSync(memory, nonce);
   writeFileSync(join(s.agentDir, 'pstack/environment.json'), JSON.stringify(config([{ id: 'local', kind: 'memory', path: memory, delivery: 'automatic' }])));
   await s.client.turn('Inspect tools');
-  if (captures(s.env).at(-1).tools.includes('subagents_enable')) await s.plan([{ name: 'subagents_enable', arguments: {} }]);
+  assert.ok(captures(s.env).at(-1).tools.includes('subagent'));
   for (const async of [false, true]) {
     const output = join(s.dir, `child-${async}.md`);
     const done = async ? s.client.wait(e => e.type === 'agent_settled' && existsSync(output), 25000) : undefined;
-    await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: `NATIVE_CHILD_${async}`, async, model: 'mstack-test/script/model:off', output, options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted context load proof' } } } }]);
+    await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: `NATIVE_CHILD_${async}`, async, model: 'mstack-test/script/model:off', output, timeoutMs: 15000, options: { acceptance: { level: 'none', reason: 'scripted context load proof' } } } }]);
     if (done) await done;
     assert.equal(readFileSync(output, 'utf8').trim(), 'native-child-retained');
     const request = captures(s.env).find(c => c.messages.some(m => m.role === 'user' && JSON.stringify(m).includes(`NATIVE_CHILD_${async}`)) && !c.tools.includes('subagent'));
@@ -138,8 +132,8 @@ test('native child missing providers, missing MCP tools, hidden tools and declin
       }
     });
     await s.client.turn('Inspect tools');
-    if (captures(s.env).at(-1).tools.includes('subagents_enable')) await s.plan([{ name: 'subagents_enable', arguments: {} }]);
-    await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'MUST_NOT_REACH_CHILD_' + kind, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 10000, acceptance: { level: 'none', reason: 'negative native preflight' } } } }]);
+    assert.ok(captures(s.env).at(-1).tools.includes('subagent'));
+    await s.plan([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'MUST_NOT_REACH_CHILD_' + kind, async: false, model: 'mstack-test/script/model:off', timeoutMs: 10000, options: { acceptance: { level: 'none', reason: 'negative native preflight' } } } }]);
     const result = toolResult(s.client, 'subagent'); assert.equal(result?.isError, true, JSON.stringify(result));
     assert.match(JSON.stringify(result), /unavailable|missing|hidden|not found|no matching|could not|unknown/i);
     assert.equal(readLines(s.serverLog).length, 0);

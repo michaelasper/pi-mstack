@@ -5,18 +5,18 @@
 | Component | Contract |
 | --- | --- |
 | Node.js | Minimum 22.19.0. CI covers 22.19.0, 24, and 26 on Ubuntu 24.04, plus 26 on macOS 15. |
-| Pi | Minimum and pinned SDK 1.10.0. The contract suite covers CLI, SDK, RPC, PTY, native children, local agents, and grounding on 1.10.0. Selected built-in MCP tools in child sessions are skipped on 1.10.0 because the pinned subagents readiness hook still uses `codemode.reachesTools`, which Pi 1.10.0 emptied in favor of `pi.registerPendingNamespace()`/`pi.getPendingNamespaces()`. |
-| pi-loop | Tested with `@trevonistrevon/pi-loop` 0.8.6. Scheduling, workflows, monitors, and RPC v1 orchestration against `pi-subagents` require an active host. |
-| pi-subagents | Tested with `pi-subagents` 0.90.0. Native preflight controls launch eligibility. |
+| Pi | Minimum and pinned SDK 1.11.0. The contract suite covers CLI, SDK, RPC, PTY, native children (including selected built-in stdio MCP tools), local agents, and grounding on 1.11.0. |
+| pi-loop | Tested with `@trevonistrevon/pi-loop` 0.8.8. Scheduling, workflows, monitors, and RPC v1 orchestration against `pi-subagents` require an active host. |
+| pi-subagents | Tested with `pi-subagents` 0.91.0. Native preflight controls launch eligibility. |
 | Local agents | `pstack-local-explorer` and `pstack-local-worker` are covered by the native matrix on installed packages. Defaults are not enforced grants. See [local agent limits](local-agents.md). |
-| Upstream pstack | Version 0.15.49 at commit `4d5593ed7f5d978ab643800443aad3d8c131d289`. |
+| Upstream pstack | Version 0.15.51 at commit `48669ee2546d78385e7ef9373fa389050f03b910`. |
 | Package distribution | Published npm package (recommended) and public GitHub source. Multiline mode prompts and saved mode defaults require version 0.2.0 or later. Release automation requires explicit dispatch and account setup. |
 
 The contract suite requires Git, tar, Python 3, and a POSIX terminal. The CI matrix runs on Ubuntu and macOS; consult the commit’s Actions results for pass/fail evidence. Windows and other dependency combinations are unverified.
 
 ## Port coverage
 
-The manifest accounts for all 642 pinned upstream source records. The generated package exposes 59 top-level skill names, including an explicit unsupported notice for the bot workflow. Five executable source files preserve executable status. Benny automation remains snapshot-only.
+The manifest accounts for all 643 pinned upstream source records. The generated package exposes 60 top-level skill names, including an explicit unsupported notice for the bot workflow. Five executable source files preserve executable status. Benny automation remains snapshot-only.
 
 | Capability | Status |
 | --- | --- |

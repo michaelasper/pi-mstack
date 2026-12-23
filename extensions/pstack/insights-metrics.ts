@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseSkillBlock } from '@earendil-works/pi-coding-agent';
 import { childRequest, workflowChildren, type ChildRequest } from './insights-workflow.ts';
-import { hasWorkflow, resolveLaunchRole } from './role-usage.ts';
+import { hasLegacyWorkflow, isLaunchParent, isManagement, launchBatch, resolveLaunchRole } from './role-usage.ts';
 import { inspectShellCommand } from './sleep-poll.ts';
 import { roles, splitSelector } from './config.ts';
 import { array, counts, increment, object, text, type Counts, type JsonObject, type Transcript, type TranscriptEntry, type Window } from './insights-store.ts';
@@ -122,18 +122,12 @@ function errorCategory(name: string, content: unknown) {
 
 type LaunchRequest = { kind: 'single' | 'batch'; children: readonly ChildRequest[] }
   | { kind: 'workflow'; children: []; reply: () => string; result?: JsonObject };
-function launchRequest(args: JsonObject, content: unknown): LaunchRequest | undefined {
-  if (args.action !== undefined && args.action !== 'null') return;
-  if (hasWorkflow(args)) {
+function launchRequest(name: string, args: JsonObject, content: unknown): LaunchRequest | undefined {
+  if (name === 'subagent_workflow' || hasLegacyWorkflow(args)) {
     return { kind: 'workflow', children: [], reply: () => toolText(content).join('\n') };
   }
-  const tasks = args.tasks ?? object(args.options)?.tasks;
-  const chain = args.chain ?? object(args.options)?.chain;
-  if (Array.isArray(tasks)) return { kind: 'batch', children: tasks.flatMap(childRequest) };
-  if (Array.isArray(chain)) return { kind: 'batch', children: chain.flatMap(step => {
-    const parallel = object(step)?.parallel;
-    return Array.isArray(parallel) ? parallel.flatMap(childRequest) : childRequest(step);
-  }) };
+  const batch = launchBatch(args);
+  if (batch) return { kind: 'batch', children: batch.flatMap(item => childRequest({ model: args.model, ...item })) };
   const children = childRequest(args);
   return children.length ? { kind: 'single', children } : undefined;
 }
@@ -294,14 +288,15 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
           const digest = toolDigest(name, args);
           const shell = name === 'bash' && typeof args.command === 'string' ? inspectShellCommand(args.command) : undefined;
           const reads = name === 'read' && typeof args.path === 'string' ? [args.path] : shell?.reads ?? [];
-          const launch = name === 'subagent' ? launchRequest(args, message.content) : undefined;
+          const execution = isLaunchParent(name) && !isManagement(args);
+          const launch = execution ? launchRequest(name, args, message.content) : undefined;
           if (included) {
             const metric = stats(name);
             metric.calls++;
             if (state.lastCallDigest === digest) metric.retries++;
             if (name === 'bash' && !shell) increment(diagnostics, 'invalid bash commands');
             if (shell?.sleepPoll) report.sleepPolls++;
-            if (name === 'subagent' && !launch && args.action === undefined) increment(diagnostics, 'unsupported subagent requests');
+            if (execution && !launch) increment(diagnostics, 'unsupported subagent requests');
             if (launch) {
               report.launchRequests[launch.kind]++;
               for (const child of launch.children) {
@@ -397,7 +392,7 @@ export function createInsights(window: Window, samples: boolean, diagnostics = c
     }
     for (const list of calls.values()) for (const call of list) {
       if (call.included && call.launch?.kind === 'workflow') {
-        const { children, literal } = workflowChildren(call.args, call.launch.reply, call.launch.result);
+        const { children, literal } = workflowChildren(call.name, call.args, call.launch.reply, call.launch.result);
         if (literal) {
           report.workflowLiteralRequests += children.length;
           if (!children.length) increment(diagnostics, 'workflows without child evidence');

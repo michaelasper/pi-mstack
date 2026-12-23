@@ -58,7 +58,7 @@ test('packed plan tool stays absent, inert, and unselected while the flag is off
   await client.send('prompt', { message: '/pstack doctor' });
   assert.equal(captures(iso.env).length, 0);
   assert.deepEqual((await client.send('get_entries')).entries, beforeDoctor);
-  assert.equal(client.records.some(event => event.method === 'notify' && event.message.includes('Feature flags: pstack-plan off, pstack-idle-compact off.')), true);
+  assert.equal(client.records.some(event => event.method === 'notify' && event.message.includes('Feature flags: pstack-plan off, pstack-ask off, pstack-idle-compact off.')), true);
   const { entries, result } = await call(client, iso, { action: 'read' });
   const request = captures(iso.env)[0];
   assert.equal(request.providerTools.some(tool => tool.name === planTool), false);
@@ -324,7 +324,7 @@ test('explicit mode off permits both independent flags and doctor reports passiv
   await client.send('prompt', { message: '/pstack doctor' });
   assert.equal(captures(iso.env).length, 0);
   assert.deepEqual((await client.send('get_entries')).entries, before);
-  assert.equal(client.records.some(event => event.method === 'notify' && event.message.includes('Feature flags: pstack-plan on, pstack-idle-compact on.')), true);
+  assert.equal(client.records.some(event => event.method === 'notify' && event.message.includes('Feature flags: pstack-plan on, pstack-ask off, pstack-idle-compact on.')), true);
   const read = await call(client, iso, { action: 'read' });
   assert.equal(JSON.parse(read.text).state, 'absent');
   assert.doesNotMatch(captures(iso.env)[0].system, /<pi-mstack-mode>/);

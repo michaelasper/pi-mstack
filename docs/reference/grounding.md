@@ -4,21 +4,22 @@
 
 ## Installation and invocation
 
-The npm package depends on exactly `pi-subagents` 0.90.0. Pi must load that extension as well as pi-mstack. The resource uses the public `pi-subagents/workflow-resources` import. An unavailable import or absent native owner disables grounding without removing the other pstack commands. `/pstack doctor` reports registration status. Tool presence does not establish owner compatibility.
+The npm package depends on exactly `pi-subagents` 0.91.0. Pi must load that extension as well as pi-mstack. The resource uses the public `pi-subagents/workflow-resources` import. If the import fails or `subagent_workflow` is not registered, grounding is disabled without removing the other pstack commands. This includes sessions where pi-subagents lists `workflow-scripts` in `disabledFeatures`, even though `subagent` is still available. `/pstack doctor` reports registration status. Tool presence does not establish owner compatibility.
 
-The supported tested route is an independently installed npm tarball with Pi 1.10.0. Other installation layouts and pi-subagents versions are unverified.
+The supported tested route is an independently installed npm tarball with Pi 1.11.0. Other installation layouts and pi-subagents versions are unverified.
 
-A native call has this shape after `subagents_enable` makes `subagent` available.
+Call `subagent_workflow` directly with these arguments. Use `async: false` to wait for the result. The optional `options.timeoutMs` bounds the whole workflow.
 
 ```json
 {
-  "workflow": "pstack.ground",
+  "name": "pstack.ground",
   "args": {
     "task": "Explain how the parser handles invalid input.",
     "angles": ["validation", "error reporting"],
     "mode": "explain"
   },
-  "async": true
+  "async": true,
+  "options": { "timeoutMs": 30000 }
 }
 ```
 
@@ -30,7 +31,7 @@ Arguments cannot select agents, models, scripts, or host grants. Native outer op
 
 The resource snapshots the typed `how explorer` and `how explainer` role selections at session start and before each agent turn. It passes the exact effective selectors, including thinking, to native launches. Missing configuration inherits the parent explicitly. Invalid or unavailable selections block without substitution. Evidence-only does not require an eligible explainer model.
 
-The owned `pstack-explorer` and `pstack-explainer` templates allow `read`, `grep`, `find`, and `ls`. They disable ambient extensions and inherited project, global, and skill context. Native structured output adds its protocol tool. These defaults do not establish an operating-system sandbox.
+The owned `pstack-explorer` and `pstack-explainer` templates allow `read`, `grep`, `find`, and `ls`. They disable ambient extensions and inherited project, global, and skill context. The native runtime also provides `structured_output` and `contact_supervisor`. These defaults do not establish an operating-system sandbox.
 
 Native same-name user and project agents can replace the package definitions. Native settings, required extensions, permission checks, and launch resolution remain authoritative. The resource does not freeze agent definitions or guarantee the owned tool list for an override.
 

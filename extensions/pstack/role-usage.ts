@@ -15,6 +15,7 @@ type RoleSource = typeof roleSources[number];
 type MatchStatus = typeof statuses[number];
 type Reason = typeof reasons[number];
 type LaunchTool = 'subagent' | 'subagent_launch';
+type LaunchParent = 'subagent' | 'subagent_workflow';
 type RoleContext = Parameters<typeof resolveRole>[1];
 type LaunchRole = { role: string | null; roleSource: RoleSource; declaredRole?: string; seat?: number };
 type Input = Record<string, unknown>;
@@ -83,21 +84,28 @@ export function resolveLaunchRole(input: Input): LaunchRole {
   return { role: null, roleSource: 'unknown' };
 }
 
-export function hasWorkflow(input: Input): boolean {
+export function isLaunchParent(name: string): name is LaunchParent {
+  return name === 'subagent' || name === 'subagent_workflow';
+}
+export function hasLegacyWorkflow(input: Input): boolean {
   return input.workflow === true || (supplied(input.workflow) && input.workflow !== 'false') || (object(input.options) && supplied(input.options.script));
 }
-function isManagement(input: Input): boolean {
-  return input.action !== undefined && input.action !== 'null';
+export function isManagement(input: Input): boolean {
+  const action = input.action ?? (object(input.options) ? input.options.action : undefined);
+  return (action !== undefined && action !== 'null') || input.validate === true || input.validate === 'true';
 }
-export function extractLaunchItems(toolName: LaunchTool, input: Input): Input[] {
+export function launchBatch(input: Input): Input[] | undefined {
+  const options = object(input.options) ? input.options : undefined;
+  const tasks = input.tasks ?? options?.tasks;
+  const chain = input.chain ?? options?.chain;
+  if (Array.isArray(tasks)) return tasks.filter(object);
+  if (Array.isArray(chain)) return chain.filter(object).flatMap(step => Array.isArray(step.parallel) ? step.parallel.filter(object) : [step]);
+}
+export function extractLaunchItems(toolName: string, input: Input): Input[] {
   if (isManagement(input)) return [];
   if (toolName === 'subagent_launch') return input.resume === undefined && supplied(input.agent) ? [input] : [];
-  if (hasWorkflow(input)) return [];
-  if (Array.isArray(input.tasks)) return input.tasks.filter(object).filter(item => supplied(item.agent));
-  if (Array.isArray(input.chain)) {
-    return input.chain.filter(object).flatMap(step => Array.isArray(step.parallel) ? step.parallel.filter(object) : [step]).filter(item => supplied(item.agent));
-  }
-  return supplied(input.agent) ? [input] : [];
+  if (toolName !== 'subagent' || hasLegacyWorkflow(input)) return [];
+  return (launchBatch(input) ?? [input]).filter(item => supplied(item.agent));
 }
 
 export function checkLaunchModel(toolName: LaunchTool, toolCallId: string, input: Input, state: ConfigState, ctx: RoleContext): LaunchCheckResult {
@@ -165,7 +173,7 @@ export function summarizeBranchRoleUsage(entries: readonly SessionEntry[]) {
   const rows = new Map<string, RoleUsageRow>();
   for (const entry of entries) {
     if (entry.type === 'custom' && entry.customType === roleLaunchType && !isRoleLaunchRecord(entry.data)) totals.unsupported++;
-    if (entry.type !== 'message' || entry.message.role !== 'toolResult' || entry.message.toolName !== 'subagent') continue;
+    if (entry.type !== 'message' || entry.message.role !== 'toolResult' || !isLaunchParent(entry.message.toolName)) continue;
     const details: unknown = entry.message.details;
     if (!object(details) || !Object.hasOwn(details, roleUsageKey)) continue;
     const records = details[roleUsageKey];
@@ -199,7 +207,7 @@ export function injectRestatedRoleTable(messages: AgentMessage[], table: () => s
 }
 
 export function registerRoleUsage(pi: ExtensionAPI, path: string) {
-  const pending = new Map<string, LaunchCheckResult[]>();
+  const pending = new Map<string, { workflow: boolean; results: LaunchCheckResult[] }>();
   const stagedChildren = new Map<string, { parentToolCallId: string; results: LaunchCheckResult[] }>();
   const clear = () => {
     pending.clear();
@@ -211,21 +219,26 @@ export function registerRoleUsage(pi: ExtensionAPI, path: string) {
   pi.on('session_shutdown', clear);
   const roleContext = (ctx: ExtensionContext) => ({ model: ctx.model, modelRegistry: ctx.modelRegistry, scopedModels: ctx.scopedModels, thinkingLevel: ctx.thinkingLevel ?? pi.getThinkingLevel() });
   pi.on('tool_call', (event, ctx) => {
-    const { toolName, toolCallId, parentToolCallId, input } = event;
-    if ((toolName !== 'subagent' && toolName !== 'subagent_launch') || isManagement(input)) return;
-    // Nested calls are not transcript messages; only a pending parent result can carry them.
+    const { toolName, toolCallId, parentToolCallId } = event;
+    const input: Input = event.input;
+    if ((!isLaunchParent(toolName) && toolName !== 'subagent_launch') || isManagement(input)) return;
+    // Tasks and chains already have one observation per item. Only scripts need nested launch evidence.
     if (toolName === 'subagent_launch'
-      ? parentToolCallId === undefined || !pending.has(parentToolCallId)
+      ? parentToolCallId === undefined || !pending.get(parentToolCallId)?.workflow
       : parentToolCallId !== undefined) return;
+    if (toolName === 'subagent_workflow' || hasLegacyWorkflow(input)) {
+      pending.set(toolCallId, { workflow: true, results: [] });
+      return;
+    }
     const items = extractLaunchItems(toolName, input);
-    if (!items.length && !(toolName === 'subagent' && hasWorkflow(input))) return;
+    if (!items.length) return;
     const state = loadConfig(path);
-    const results = items.map(item => checkLaunchModel(toolName, toolCallId, item, state, roleContext(ctx)));
+    const results = items.map(item => checkLaunchModel(toolName, toolCallId, { model: input.model, ...item }, state, roleContext(ctx)));
     delete input.role;
     for (const item of items) delete item.role;
     // A later tool_call handler can still block a child, in which case no tool_result fires.
     if (parentToolCallId !== undefined) stagedChildren.set(toolCallId, { parentToolCallId, results });
-    else pending.set(toolCallId, results);
+    else pending.set(toolCallId, { workflow: false, results });
   });
   pi.on('tool_result', event => {
     const { toolName, toolCallId, parentToolCallId } = event;
@@ -233,11 +246,11 @@ export function registerRoleUsage(pi: ExtensionAPI, path: string) {
       const child = stagedChildren.get(toolCallId);
       if (!child || child.parentToolCallId !== parentToolCallId) return;
       stagedChildren.delete(toolCallId);
-      if (!event.isError) pending.get(child.parentToolCallId)?.push(...child.results);
+      if (!event.isError) pending.get(child.parentToolCallId)?.results.push(...child.results);
       return;
     }
-    if (toolName !== 'subagent' || parentToolCallId !== undefined) return;
-    const results = pending.get(toolCallId);
+    if (!isLaunchParent(toolName) || parentToolCallId !== undefined) return;
+    const results = pending.get(toolCallId)?.results;
     pending.delete(toolCallId);
     for (const [childToolCallId, child] of stagedChildren) {
       if (child.parentToolCallId === toolCallId) stagedChildren.delete(childToolCallId);

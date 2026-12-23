@@ -4,15 +4,15 @@ You will install pi-mstack and switch Poteto Mode on and off in one session. By 
 
 ## Before you start
 
-Use a POSIX shell with npm, Node.js 22.19 or later, and Pi 1.10.0 already installed. This exercise assumes you do not have another pstack port enabled. Resolve any resource collisions using the [installation guide](../how-to/install.md) before continuing.
+Use a POSIX shell with npm, Node.js 22.19 or later, and Pi 1.11.0 already installed. This exercise assumes you do not have another pstack port enabled. Resolve any resource collisions using the [installation guide](../how-to/install.md) before continuing.
 
 ## 1. Install from npm
 
 In your terminal, run:
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.8.6
-pi install npm:pi-subagents@0.90.0
+pi install npm:@trevonistrevon/pi-loop@0.8.8
+pi install npm:pi-subagents@0.91.0
 pi install npm:pi-mstack
 ```
 

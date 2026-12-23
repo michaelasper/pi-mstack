@@ -1,8 +1,8 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +29,6 @@ const provider = join(pkg, 'tests/fixtures/provider.ts');
 after(() => { if (!process.env.MSTACK_KEEP_TEST_ARTIFACTS) rmSync(artifact.dir, { recursive: true, force: true }); });
 
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex');
-const toolEvent = (client, name) => client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === name).at(-1);
 const childCaptures = (env, agent, token) => captures(env).filter(c => c.messages.at(-1)?.role === 'user' && (token ? JSON.stringify(c.messages.at(-1)).includes(token) : c.system?.includes(`<active_agent name="${agent}"/>`)));
 const declared = capture => capture.providerTools.map(tool => tool.name);
 async function waitRun(dir, runId, timeout = 30000) {
@@ -76,44 +75,51 @@ async function setup(t, name, { settings = {}, projectSettings, reports = true, 
     writeFileSync(join(dir, 'evidence.json'), JSON.stringify({ records: client.records, requests: captures(iso.env) }, null, 2));
     await client.stop();
   });
-  const plan = async args => { const calls = Array.isArray(args) ? args : [args]; writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify(calls.map(entry => ({ name: 'subagent', arguments: entry })))); await client.turn('EXECUTE_TEST_PLAN'); };
-  const childPlan = (agent, calls) => writeFileSync(join(plans, agent + '.json'), JSON.stringify(calls));
-  const enable = async () => {
-    await client.turn('Inspect native tools');
-    if (captures(iso.env).at(-1).tools.includes('subagents_enable')) {
-      writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagents_enable', arguments: {} }]));
-      await client.turn('EXECUTE_TEST_PLAN enable');
-    }
-    assert.ok(captures(iso.env).at(-1).tools.includes('subagent'));
+  const call = async (name, args) => {
+    writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name, arguments: args }]));
+    const start = client.records.length;
+    await client.turn('EXECUTE_TEST_PLAN');
+    const event = client.records.slice(start).find(e => e.type === 'tool_execution_end' && e.toolName === name);
+    assert.ok(event, `${name} completed`);
+    return event;
   };
-  return { dir, iso, client, plan, childPlan, enable, plans, finals };
+  const childPlan = (agent, calls) => writeFileSync(join(plans, agent + '.json'), JSON.stringify(calls));
+  await client.turn('Inspect native tools');
+  const parent = captures(iso.env).at(-1);
+  for (const name of ['subagent', 'subagent_agents', 'subagent_workflow']) {
+    assert.ok(parent.tools.includes(name), `${name} active on first turn`);
+    assert.ok(declared(parent).includes(name), `${name} declared on first turn`);
+  }
+  return { dir, iso, client, call, childPlan };
 }
 
 test('packed artifact lists and preflights both local agents with package provenance', { timeout: 60000 }, async t => {
   const s = await setup(t, 'discovery');
-  await s.enable();
-  await s.plan([{ action: 'list', options: { capabilities: true, search: 'pstack-local' } }]);
-  const list = toolEvent(s.client, 'subagent');
-  assert.equal(list?.isError, false, JSON.stringify(list));
-  const capabilities = list.result.details.agentCapabilities;
-  assert.deepEqual(capabilities.agents.map(agent => agent.name).sort(), ['pstack-local-explorer', 'pstack-local-worker']);
-  for (const row of capabilities.agents) {
-    assert.equal(row.source, 'package');
-    assert.deepEqual(row.aliases ?? [], []);
-    assert.deepEqual(row.tools.names, row.name === 'pstack-local-explorer' ? ['read', 'grep', 'find', 'ls'] : ['read', 'grep', 'find', 'ls', 'bash', 'edit', 'write']);
+  const list = await s.call('subagent_agents', { search: 'pstack-local' });
+  assert.equal(list.isError, false, JSON.stringify(list));
+  // Search includes aliases; an alias collision would produce an extra row.
+  assert.doesNotMatch(list.result.content[0].text, /\+\d+ more/);
+  const rows = list.result.content[0].text.split('\n').filter(line => line.startsWith('- '));
+  assert.deepEqual(rows.map(row => row.split(' ')[1]).sort(), ['pstack-local-explorer', 'pstack-local-worker']);
+  for (const row of rows) {
+    assert.ok(row.includes(`(pi-mstack@${packageVersion}, context: fresh)`), row);
+    assert.doesNotMatch(row, /aliases:/);
   }
-  assert.ok(JSON.stringify(list).includes(`pi-mstack@${packageVersion}`));
-  await s.plan([{ action: 'get', agent: 'pstack-local-explorer' }]);
-  const get = toolEvent(s.client, 'subagent');
-  assert.equal(get?.isError, false, JSON.stringify(get));
-  assert.match(JSON.stringify(get), /pstack-local-explorer/);
-  assert.match(JSON.stringify(get), /generated\/agents\/pstack-local-explorer\.md/);
-  await s.plan([{ action: 'list', options: { capabilities: true } }]);
-  const all = toolEvent(s.client, 'subagent').result.details.agentCapabilities.agents;
-  for (const name of ['pstack-local-explorer', 'pstack-local-worker']) {
-    const matches = all.filter(agent => agent.name === name || (agent.aliases ?? []).includes(name));
-    assert.equal(matches.length, 1, `catalog resolves ${name} once`);
-    assert.equal(matches[0].name, name);
+  const workerText = readFileSync(join(pkg, 'generated/skills/poteto-mode/worker.md'), 'utf8');
+  for (const [agent, tools, level] of [
+    ['pstack-local-explorer', 'read, grep, find, ls', 'attested'],
+    ['pstack-local-worker', 'read, grep, find, ls, bash, edit, write', 'checked'],
+  ]) {
+    const get = await s.call('subagent_agents', { agent });
+    assert.equal(get.isError, false, JSON.stringify(get));
+    const metadata = get.result.content[0].text.split('\n');
+    assert.ok(metadata.includes(`Agent: ${agent} (package)`));
+    assert.ok(metadata.includes(`Source package: pi-mstack@${packageVersion}`));
+    const path = metadata.find(line => line.startsWith('Path: ')).slice('Path: '.length);
+    assert.equal(realpathSync(path), realpathSync(join(pkg, 'generated/agents', agent + '.md')));
+    assert.ok(metadata.includes(`Tools: ${tools}`));
+    assert.ok(metadata.includes(`Effective acceptance (single launch): ${level}`));
+    assert.ok(get.result.content[0].text.includes(workerText), `${agent} description includes current worker rules`);
   }
   const previous = { ...process.env };
   process.env.PI_CODING_AGENT_DIR = s.iso.agentDir; process.env.HOME = s.iso.env.HOME;
@@ -123,6 +129,7 @@ test('packed artifact lists and preflights both local agents with package proven
     assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.contract.agent.source, 'package');
     assert.equal(result.contract.agent.localName, agent);
+    assert.deepEqual(result.contract.agent.shadowedCandidates, []);
     assert.ok(result.contract.agent.filePath.endsWith(`generated/agents/${agent}.md`));
     assert.deepEqual([...result.contract.tools.effectiveAllowlist].sort(), expected);
     assert.equal(result.contract.tools.explicitAllowlist, true);
@@ -141,7 +148,6 @@ test('packed artifact lists and preflights both local agents with package proven
 
 test('fresh explorer reads local evidence, cannot mutate, and inherits only project context', { timeout: 60000 }, async t => {
   const s = await setup(t, 'explorer-defaults');
-  await s.enable();
   const target = join(s.dir, 'explorer-never-written.txt');
   s.childPlan('pstack-local-explorer', [
     { name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } },
@@ -149,8 +155,7 @@ test('fresh explorer reads local evidence, cannot mutate, and inherits only proj
     { name: 'edit', arguments: { path: join(s.dir, 'fixture.txt'), oldText: 'FIXTURE_LINE_ONE', newText: 'MUTATED' } },
     { name: 'bash', arguments: { command: 'printf MUTATED' } },
   ]);
-  await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN EXPLORER_DEFAULT_EVIDENCE', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const event = toolEvent(s.client, 'subagent');
+  const event = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN EXPLORER_DEFAULT_EVIDENCE', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(event?.isError, false, JSON.stringify(event));
   const child = childCaptures(s.iso.env, 'pstack-local-explorer', 'EXPLORER_DEFAULT_EVIDENCE').at(-1);
   assert.ok(child, 'fresh explorer provider request captured');
@@ -173,15 +178,13 @@ test('fresh explorer reads local evidence, cannot mutate, and inherits only proj
 
 test('worker writes, edits, and runs a real local command with updated bytes', { timeout: 60000 }, async t => {
   const s = await setup(t, 'worker-defaults');
-  await s.enable();
   const target = join(s.dir, 'worker-created.txt');
   s.childPlan('pstack-local-worker', [
     { name: 'write', arguments: { path: target, content: 'WORKER_ONE\n' } },
     { name: 'edit', arguments: { path: target, oldText: 'WORKER_ONE', newText: 'WORKER_TWO' } },
     { name: 'bash', arguments: { command: `cat ${JSON.stringify(target)}` } },
   ]);
-  await s.plan({ agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN WORKER_DEFAULT_MUTATION', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const event = toolEvent(s.client, 'subagent');
+  const event = await s.call('subagent', { agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN WORKER_DEFAULT_MUTATION', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(event?.isError, false, JSON.stringify(event));
   assert.equal(readFileSync(target, 'utf8'), 'WORKER_TWO\n');
   const child = childCaptures(s.iso.env, 'pstack-local-worker', 'WORKER_DEFAULT_MUTATION').at(-1);
@@ -197,16 +200,13 @@ test('worker writes, edits, and runs a real local command with updated bytes', {
 
 test('acceptance rejects a missing report and accepts a schema-bound report sibling', { timeout: 60000 }, async t => {
   const s = await setup(t, 'acceptance', { reports: false });
-  await s.enable();
   s.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } }]);
-  await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN ACCEPTANCE_MISSING_REPORT', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const missing = toolEvent(s.client, 'subagent');
+  const missing = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN ACCEPTANCE_MISSING_REPORT', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(missing?.isError, true, JSON.stringify(missing));
   assert.match(JSON.stringify(missing.result), /Acceptance rejected: Structured acceptance report not found\./);
   const schema = { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'], additionalProperties: false };
   s.childPlan('pstack-local-explorer', [{ name: 'structured_output', arguments: { value: { answer: 'SCHEMA_ANSWER_SENTINEL' }, acceptanceReport: acceptanceReport([]) } }]);
-  await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN ACCEPTANCE_SCHEMA_REPORT', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000, outputSchema: schema, acceptance: { level: 'attested', report: 'on', criteria: ['Return the schema answer.'], evidence: ['manual-notes', 'residual-risks'] } } });
-  const bound = toolEvent(s.client, 'subagent');
+  const bound = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN ACCEPTANCE_SCHEMA_REPORT', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000, options: { outputSchema: schema, acceptance: { level: 'attested', report: 'on', criteria: ['Return the schema answer.'], evidence: ['manual-notes', 'residual-risks'] } } });
   assert.equal(bound?.isError, false, JSON.stringify(bound));
   assert.match(JSON.stringify(bound.result), /SCHEMA_ANSWER_SENTINEL/);
   const child = childCaptures(s.iso.env, 'pstack-local-explorer', 'ACCEPTANCE_SCHEMA_REPORT').at(-1);
@@ -216,11 +216,9 @@ test('acceptance rejects a missing report and accepts a schema-bound report sibl
 test('unrelated extension tool returns a nonce only when the fixture is loaded', { timeout: 60000 }, async t => {
   for (const loaded of [true, false]) {
     const s = await setup(t, `extension-control-${loaded}`, { settings: { defaultExtensions: loaded ? [provider, join(pkg, 'tests/fixtures/child-tool.ts')] : [provider], agentOverrides: { 'pstack-local-explorer': { tools: ['fixture_child_tool'] } } } });
-    await s.enable();
     const nonce = 'extension-control-' + randomUUID();
     s.childPlan('pstack-local-explorer', [{ name: 'fixture_child_tool', arguments: { nonce } }]);
-    await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN EXTENSION_CONTROL', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-    const event = toolEvent(s.client, 'subagent');
+    const event = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN EXTENSION_CONTROL', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
     assert.equal(event?.isError, !loaded, JSON.stringify(event));
     const children = childCaptures(s.iso.env, 'pstack-local-explorer', 'EXTENSION_CONTROL');
     if (loaded) {
@@ -237,16 +235,15 @@ test('unrelated extension tool returns a nonce only when the fixture is loaded',
 
 test('background children persist output and never declare unrelated extension tools', { timeout: 60000 }, async t => {
   const s = await setup(t, 'background', { settings: { defaultExtensions: [provider, join(pkg, 'tests/fixtures/child-tool.ts')] } });
-  await s.enable();
   const explorerOutput = join(s.dir, 'explorer-report.md'), workerOutput = join(s.dir, 'worker-report.md'), target = join(s.dir, 'background-worker.txt');
   s.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } }, { name: 'fixture_child_tool', arguments: { nonce: 'DEFAULT_EXPLORER_MUST_NOT_CALL_EXTENSION' } }]);
   s.childPlan('pstack-local-worker', [{ name: 'write', arguments: { path: target, content: 'BACKGROUND_WORKER_BYTES\n' } }, { name: 'fixture_child_tool', arguments: { nonce: 'DEFAULT_WORKER_MUST_NOT_CALL_EXTENSION' } }]);
-  await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN BACKGROUND_EXPLORER', async: true, model: 'mstack-test/script/model:off', output: explorerOutput, options: { timeoutMs: 20000 } });
-  const statuses = [await waitRun(s.dir, toolEvent(s.client, 'subagent').result.details.runId)];
+  const explorer = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN BACKGROUND_EXPLORER', async: true, model: 'mstack-test/script/model:off', output: explorerOutput, timeoutMs: 20000 });
+  const statuses = [await waitRun(s.dir, explorer.result.details.runId)];
   assert.match(readFileSync(explorerOutput, 'utf8'), /FIXTURE_LINE_ONE/);
   assert.doesNotMatch(readFileSync(explorerOutput, 'utf8'), /```acceptance-report/);
-  await s.plan({ agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN BACKGROUND_WORKER', async: true, model: 'mstack-test/script/model:off', output: workerOutput, options: { timeoutMs: 20000 } });
-  statuses.push(await waitRun(s.dir, toolEvent(s.client, 'subagent').result.details.runId));
+  const worker = await s.call('subagent', { agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN BACKGROUND_WORKER', async: true, model: 'mstack-test/script/model:off', output: workerOutput, timeoutMs: 20000 });
+  statuses.push(await waitRun(s.dir, worker.result.details.runId));
   assert.equal(readFileSync(target, 'utf8'), 'BACKGROUND_WORKER_BYTES\n');
   assert.ok(readFileSync(workerOutput, 'utf8').includes('Successfully wrote to ' + target));
   for (const output of [explorerOutput, workerOutput]) {
@@ -282,13 +279,10 @@ test('background children persist output and never declare unrelated extension t
 test('configured builtin MCP works in the parent but stays unavailable to both default local profiles', { timeout: 60000 }, async t => {
   const tool = 'mcp__local_fixture__echo_nonce';
   const s = await setup(t, 'mcp-configured', { mcp: true });
-  await s.enable();
   assert.ok(captures(s.iso.env).at(-1).tools.includes(tool), 'configured parent exposes the actual MCP tool');
   assert.ok(declared(captures(s.iso.env).at(-1)).includes(tool));
   const nonce = 'parent-mcp-control-' + randomUUID();
-  writeFileSync(s.iso.env.MSTACK_PLAN, JSON.stringify([{ name: tool, arguments: { nonce } }]));
-  await s.client.turn('EXECUTE_TEST_PLAN MCP_PARENT_CONTROL');
-  const control = toolEvent(s.client, tool);
+  const control = await s.call(tool, { nonce });
   assert.equal(control?.isError, false, JSON.stringify(control));
   assert.ok(JSON.stringify(control.result).includes('LOCAL_MCP_NONCE:' + nonce));
   const calls = () => readFileSync(join(s.dir, 'mcp-calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse);
@@ -297,8 +291,7 @@ test('configured builtin MCP works in the parent but stays unavailable to both d
   for (const [agent, expected] of [['pstack-local-explorer', explorerTools], ['pstack-local-worker', workerTools]]) {
     s.childPlan(agent, [{ name: tool, arguments: { nonce: `MUST_NOT_DISPATCH_${agent}` } }]);
     const outputPath = join(s.dir, agent + '-mcp-output.md');
-    await s.plan({ agent, task: 'EXECUTE_CHILD_PLAN MCP_DEFAULT_EXCLUSION', async: true, output: outputPath, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-    const event = toolEvent(s.client, 'subagent');
+    const event = await s.call('subagent', { agent, task: 'EXECUTE_CHILD_PLAN MCP_DEFAULT_EXCLUSION', async: true, output: outputPath, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
     assert.equal(event?.isError, false, JSON.stringify(event));
     const status = await waitRun(s.dir, event.result.details.runId);
     assert.equal(status.state, 'complete');
@@ -313,11 +306,8 @@ test('configured builtin MCP works in the parent but stays unavailable to both d
   }
 
   const absent = await setup(t, 'mcp-unconfigured', { mcp: true, mcpServers: {} });
-  await absent.enable();
   assert.equal(captures(absent.iso.env).at(-1).tools.includes(tool), false);
-  writeFileSync(absent.iso.env.MSTACK_PLAN, JSON.stringify([{ name: tool, arguments: { nonce: 'UNCONFIGURED_MUST_NOT_RETURN' } }]));
-  await absent.client.turn('EXECUTE_TEST_PLAN MCP_ABSENT_CONTROL');
-  const missing = toolEvent(absent.client, tool);
+  const missing = await absent.call(tool, { nonce: 'UNCONFIGURED_MUST_NOT_RETURN' });
   assert.equal(missing?.isError, true, JSON.stringify(missing));
   assert.ok(JSON.stringify(missing.result).includes(`Tool ${tool} not found`));
   assert.equal(JSON.stringify(missing.result).includes('LOCAL_MCP_NONCE:'), false);
@@ -326,12 +316,10 @@ test('configured builtin MCP works in the parent but stays unavailable to both d
 
 test('file-backed workflow awaits runs.run and runs.all with local children', { timeout: 60000 }, async t => {
   const s = await setup(t, 'workflow');
-  await s.enable();
   s.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } }]);
   s.childPlan('pstack-local-worker', [{ name: 'write', arguments: { path: join(s.dir, 'workflow-worker.txt'), content: 'WORKFLOW_WORKER\n' } }]);
   writeFileSync(join(s.dir, 'local-work.js'), 'const scan = await runs.run("scan", { agent: "pstack-local-explorer", task: "EXECUTE_CHILD_PLAN WORKFLOW_SCAN" });\nif (!scan.ok) return scan;\nreturn runs.all([{ key: "worker", agent: "pstack-local-worker", task: "EXECUTE_CHILD_PLAN WORKFLOW_WORKER" }, { key: "second", agent: "pstack-local-explorer", task: "EXECUTE_CHILD_PLAN WORKFLOW_SECOND" }]);\n');
-  await s.plan({ workflow: './local-work.js', async: false, options: { timeoutMs: 30000 } });
-  const event = toolEvent(s.client, 'subagent');
+  const event = await s.call('subagent_workflow', { file: './local-work.js', async: false, options: { timeoutMs: 30000 } });
   assert.equal(event?.isError, false, JSON.stringify(event));
   assert.equal(readFileSync(join(s.dir, 'workflow-worker.txt'), 'utf8'), 'WORKFLOW_WORKER\n');
   for (const token of ['WORKFLOW_SCAN', 'WORKFLOW_SECOND']) assert.ok(childCaptures(s.iso.env, 'pstack-local-explorer', token).length, token);
@@ -342,16 +330,14 @@ test('file-backed workflow awaits runs.run and runs.all with local children', { 
 
 test('explicit fork replays declarations without granting tools, and explicit fresh beats a fork preference', { timeout: 60000 }, async t => {
   const fork = await setup(t, 'fork');
-  await fork.enable();
   await fork.client.turn('PARENT_ONLY_SENTINEL');
   fork.childPlan('pstack-local-explorer', [
     { name: 'subagent', arguments: { agent: 'pstack-local-worker', task: 'MUST_NOT_DELEGATE' } },
     { name: 'write', arguments: { path: join(fork.dir, 'fork-never-written.txt'), content: 'MUST_NOT_WRITE' } },
   ]);
   const output = join(fork.dir, 'fork-output.md');
-  await fork.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FORK_CHILD AGENT:pstack-local-explorer', async: true, model: 'mstack-test/script/model:off', output, options: { context: 'fork', timeoutMs: 20000 } });
-  const runId = toolEvent(fork.client, 'subagent').result.details.runId;
-  const status = await waitRun(fork.dir, runId);
+  const launch = await fork.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FORK_CHILD AGENT:pstack-local-explorer', async: true, model: 'mstack-test/script/model:off', output, context: 'fork', timeoutMs: 20000 });
+  const status = await waitRun(fork.dir, launch.result.details.runId);
   assert.equal(status.state, 'complete');
   assert.equal(status.steps[0].acceptance.status, 'attested');
   assert.equal(status.steps[0].acceptance.evidenceStatus, 'attested');
@@ -370,10 +356,9 @@ test('explicit fork replays declarations without granting tools, and explicit fr
   assert.equal(childCaptures(fork.iso.env, 'pstack-local-worker', 'MUST_NOT_DELEGATE').length, 0);
 
   const fresh = await setup(t, 'fresh-beats-fork', { settings: { defaultSubagentContext: 'fork' } });
-  await fresh.enable();
   await fresh.client.turn('PARENT_ONLY_SENTINEL');
   fresh.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(fresh.dir, 'fixture.txt') } }]);
-  await fresh.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FRESH_OVERRIDE', async: false, model: 'mstack-test/script/model:off', options: { context: 'fresh', timeoutMs: 20000 } });
+  await fresh.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FRESH_OVERRIDE', async: false, model: 'mstack-test/script/model:off', context: 'fresh', timeoutMs: 20000 });
   const freshChild = childCaptures(fresh.iso.env, 'pstack-local-explorer', 'FRESH_OVERRIDE').at(-1);
   assert.ok(freshChild, 'fresh child captured');
   assert.equal(JSON.stringify(freshChild.messages).includes('PARENT_ONLY_SENTINEL'), false);
@@ -382,40 +367,35 @@ test('explicit fork replays declarations without granting tools, and explicit fr
 
 test('operator overrides widen, narrow, inherit, and project settings win without a per-call tool list', { timeout: 120000 }, async t => {
   const widen = await setup(t, 'override-widen', { settings: { agentOverrides: { 'pstack-local-explorer': { tools: ['read', 'bash'] } } }, reports: false });
-  await widen.enable();
   widen.childPlan('pstack-local-explorer', [{ name: 'bash', arguments: { command: 'printf WIDENED_BASH' } }]);
-  await widen.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN OVERRIDE_WIDEN', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'operator tool override probe' } } });
+  const widenEvent = await widen.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN OVERRIDE_WIDEN', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000, options: { acceptance: { level: 'none', reason: 'operator tool override probe' } } });
   const widened = childCaptures(widen.iso.env, 'pstack-local-explorer', 'OVERRIDE_WIDEN').at(-1);
   assert.deepEqual(declared(widened).sort(), ['bash', 'contact_supervisor', 'read']);
-  assert.match(JSON.stringify(toolEvent(widen.client, 'subagent').result), /WIDENED_BASH/);
+  assert.match(JSON.stringify(widenEvent.result), /WIDENED_BASH/);
 
   const narrow = await setup(t, 'override-narrow', { settings: { agentOverrides: { 'pstack-local-worker': { tools: ['read'] } } }, reports: false });
-  await narrow.enable();
   const blocked = join(narrow.dir, 'narrow-never-written.txt');
   narrow.childPlan('pstack-local-worker', [{ name: 'write', arguments: { path: blocked, content: 'MUST_NOT_WRITE' } }]);
-  await narrow.plan({ agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_NARROW', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'operator tool override probe' } } });
+  await narrow.call('subagent', { agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_NARROW', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000, options: { acceptance: { level: 'none', reason: 'operator tool override probe' } } });
   const narrowed = childCaptures(narrow.iso.env, 'pstack-local-worker', 'OVERRIDE_NARROW').at(-1);
   assert.deepEqual(declared(narrowed).sort(), ['contact_supervisor', 'read']);
   assert.equal(existsSync(blocked), false);
 
   const inherit = await setup(t, 'override-inherit', { settings: { agentOverrides: { 'pstack-local-worker': { tools: 'inherit' } } }, reports: false });
-  await inherit.enable();
   inherit.childPlan('pstack-local-worker', [{ name: 'bash', arguments: { command: 'printf INHERITED_BASH' } }]);
-  await inherit.plan({ agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_INHERIT', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'operator tool override probe' } } });
+  const inheritEvent = await inherit.call('subagent', { agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_INHERIT', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000, options: { acceptance: { level: 'none', reason: 'operator tool override probe' } } });
   const inherited = childCaptures(inherit.iso.env, 'pstack-local-worker', 'OVERRIDE_INHERIT').at(-1);
   for (const tool of ['bash', 'edit', 'write', 'read']) assert.ok(declared(inherited).includes(tool), `${tool} inherited`);
-  assert.match(JSON.stringify(toolEvent(inherit.client, 'subagent').result), /INHERITED_BASH/);
+  assert.match(JSON.stringify(inheritEvent.result), /INHERITED_BASH/);
 
   const precedence = await setup(t, 'override-precedence', { settings: { agentOverrides: { 'pstack-local-worker': { tools: ['read'] } } }, projectSettings: { subagents: { agentOverrides: { 'pstack-local-worker': { tools: ['read', 'bash', 'write', 'edit', 'grep', 'find', 'ls'] } } } }, reports: false });
-  await precedence.enable();
   precedence.childPlan('pstack-local-worker', [{ name: 'bash', arguments: { command: 'printf PROJECT_WINS' } }]);
-  await precedence.plan({ agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_PRECEDENCE', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'operator tool override probe' } } });
+  const projectEvent = await precedence.call('subagent', { agent: 'pstack-local-worker', task: 'EXECUTE_CHILD_PLAN OVERRIDE_PRECEDENCE', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000, options: { acceptance: { level: 'none', reason: 'operator tool override probe' } } });
   const projectChild = childCaptures(precedence.iso.env, 'pstack-local-worker', 'OVERRIDE_PRECEDENCE').at(-1);
   assert.ok(declared(projectChild).includes('bash'), 'project override wins over user override');
-  assert.match(JSON.stringify(toolEvent(precedence.client, 'subagent').result), /PROJECT_WINS/);
+  assert.match(JSON.stringify(projectEvent.result), /PROJECT_WINS/);
 
-  await narrow.plan({ agent: 'pstack-local-worker', task: 'REJECTED_OPTIONS_TOOLS', async: false, model: 'mstack-test/script/model:off', options: { tools: ['read'], timeoutMs: 10000 } });
-  const rejected = toolEvent(narrow.client, 'subagent');
+  const rejected = await narrow.call('subagent', { agent: 'pstack-local-worker', task: 'REJECTED_OPTIONS_TOOLS', async: false, model: 'mstack-test/script/model:off', timeoutMs: 10000, options: { tools: ['read'] } });
   assert.equal(rejected?.isError, true, JSON.stringify(rejected));
   assert.ok(JSON.stringify(rejected.result).includes("subagent: unknown options key 'tools'."));
   assert.equal(childCaptures(narrow.iso.env, 'pstack-local-worker', 'REJECTED_OPTIONS_TOOLS').length, 0);
@@ -428,10 +408,8 @@ test('tools false empties declarations and project excludeTools false clears a u
     ['clear-exclusions', { excludeTools: ['read'] }, { subagents: { agentOverrides: { 'pstack-local-explorer': { excludeTools: false } } } }, explorerTools, true],
   ]) {
     const s = await setup(t, name, { settings: { agentOverrides: { 'pstack-local-explorer': override } }, projectSettings });
-    await s.enable();
     s.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } }]);
-    await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FALSE_OVERRIDE', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-    const event = toolEvent(s.client, 'subagent');
+    const event = await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN FALSE_OVERRIDE', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
     assert.equal(event?.isError, false, JSON.stringify(event));
     const child = childCaptures(s.iso.env, 'pstack-local-explorer', 'FALSE_OVERRIDE').at(-1);
     assert.deepEqual(declared(child).sort(), expected);
@@ -443,9 +421,8 @@ test('tools false empties declarations and project excludeTools false clears a u
 
 test('context overrides can inherit global context and skills when an operator asks', { timeout: 60000 }, async t => {
   const s = await setup(t, 'context-control', { settings: { agentOverrides: { 'pstack-local-explorer': { inheritGlobalContext: true, inheritSkills: true } } } });
-  await s.enable();
   s.childPlan('pstack-local-explorer', [{ name: 'read', arguments: { path: join(s.dir, 'fixture.txt') } }]);
-  await s.plan({ agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN CONTEXT_CONTROL', async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
+  await s.call('subagent', { agent: 'pstack-local-explorer', task: 'EXECUTE_CHILD_PLAN CONTEXT_CONTROL', async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   const child = childCaptures(s.iso.env, 'pstack-local-explorer', 'CONTEXT_CONTROL').at(-1);
   assert.equal(child.system.includes('PROJECT_CONTEXT_SENTINEL'), true);
   assert.equal(child.system.includes('GLOBAL_CONTEXT_SENTINEL'), true);
@@ -463,7 +440,7 @@ test('defaults preserve grounding base templates and embed worker bytes', () => 
     assert.ok(generated.slice(start).includes(`<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`), name);
     assert.equal(createHash('sha256').update(Buffer.from(generated.slice(0, start), 'utf8')).digest('hex'), expected, name);
   }
-  assert.equal(hash(join(pkg, 'upstream/manifest.json')), 'aa2bb1f756f86d7f149b48d2635246e29a8a9ffcb2d77a4bf164bd79561dedba');
+  assert.equal(hash(join(pkg, 'upstream/manifest.json')), '5bf290dbc8aa84afaa3387a107152e4a29108b2de7a06751a035a9a58a498a69');
 });
 
 test('packaged child with embedded worker rules reads task fixture with zero worker.md reads while copied shadow and overridden prompt read worker.md', { timeout: 60000 }, async t => {
@@ -476,9 +453,7 @@ test('packaged child with embedded worker rules reads task fixture with zero wor
   const probePath = join(s.dir, 'worker-probe.json');
   const posToken = 'WORKER_PROBE_POS_' + randomUUID();
   writeFileSync(probePath, JSON.stringify({ token: posToken, expectedWorkerText, taskPath, workerPath }));
-  await s.enable();
-  await s.plan({ agent: 'pstack-local-explorer', task: `${posToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const event = toolEvent(s.client, 'subagent');
+  const event = await s.call('subagent', { agent: 'pstack-local-explorer', task: `${posToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(event?.isError, false, JSON.stringify(event));
   assert.equal(event.result.details.results[0].acceptance.status, 'attested');
   const finalOutput = event.result.details.results[0].finalOutput;
@@ -499,15 +474,12 @@ test('packaged child with embedded worker rules reads task fixture with zero wor
   const nonPromptProbePath = join(nonPrompt.dir, 'worker-probe.json');
   const nonPromptToken = 'WORKER_PROBE_NON_PROMPT_' + randomUUID();
   writeFileSync(nonPromptProbePath, JSON.stringify({ token: nonPromptToken, expectedWorkerText, taskPath: nonPromptTaskPath, workerPath }));
-  await nonPrompt.enable();
-  await nonPrompt.plan({ action: 'get', agent: 'comment-sicko' });
-  const nonPromptGet = JSON.stringify(toolEvent(nonPrompt.client, 'subagent').result);
+  const nonPromptGet = JSON.stringify((await nonPrompt.call('subagent_agents', { agent: 'comment-sicko' })).result);
   assert.match(nonPromptGet, /Agent: comment-sicko \(package\)/);
   assert.match(nonPromptGet, /Source package: pi-mstack@/);
   assert.match(nonPromptGet, /Model: mstack-test\/other:off/);
   assert.match(nonPromptGet, /Tools: read, grep/);
-  await nonPrompt.plan({ agent: 'comment-sicko', task: `${nonPromptToken} Inspect fixture.txt.`, async: false, options: { timeoutMs: 20000, acceptance: { level: 'none', reason: 'non-prompt override preserves embedded worker prompt' } } });
-  const nonPromptEvent = toolEvent(nonPrompt.client, 'subagent');
+  const nonPromptEvent = await nonPrompt.call('subagent', { agent: 'comment-sicko', task: `${nonPromptToken} Inspect fixture.txt.`, async: false, timeoutMs: 20000, options: { acceptance: { level: 'none', reason: 'non-prompt override preserves embedded worker prompt' } } });
   assert.equal(nonPromptEvent?.isError, false, JSON.stringify(nonPromptEvent));
   const nonPromptOutput = nonPromptEvent.result.details.results[0].finalOutput;
   assert.match(nonPromptOutput, /WORKER_PROBE_RESULT:embedded/);
@@ -533,12 +505,9 @@ test('packaged child with embedded worker rules reads task fixture with zero wor
   const shadowProbePath = join(shadow.dir, 'worker-probe.json');
   const shadowToken = 'WORKER_PROBE_SHADOW_' + randomUUID();
   writeFileSync(shadowProbePath, JSON.stringify({ token: shadowToken, expectedWorkerText, taskPath: shadowTaskPath, workerPath }));
-  await shadow.enable();
-  await shadow.plan({ action: 'get', agent: 'pstack-local-explorer' });
-  const shadowGet = JSON.stringify(toolEvent(shadow.client, 'subagent').result);
+  const shadowGet = JSON.stringify((await shadow.call('subagent_agents', { agent: 'pstack-local-explorer' })).result);
   assert.match(shadowGet, /Agent: pstack-local-explorer \(user\)/);
-  await shadow.plan({ agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${shadowToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const shadowEvent = toolEvent(shadow.client, 'subagent');
+  const shadowEvent = await shadow.call('subagent', { agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${shadowToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(shadowEvent?.isError, false, JSON.stringify(shadowEvent));
   const shadowOutput = shadowEvent.result.details.results[0].finalOutput;
   assert.match(shadowOutput, /WORKER_PROBE_RESULT:fallback/);
@@ -562,9 +531,7 @@ test('packaged child with embedded worker rules reads task fixture with zero wor
   const negProbePath = join(neg.dir, 'worker-probe.json');
   const negToken = 'WORKER_PROBE_NEG_' + randomUUID();
   writeFileSync(negProbePath, JSON.stringify({ token: negToken, expectedWorkerText, taskPath: negTaskPath, workerPath }));
-  await neg.enable();
-  await neg.plan({ agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${negToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', options: { timeoutMs: 20000 } });
-  const negEvent = toolEvent(neg.client, 'subagent');
+  const negEvent = await neg.call('subagent', { agent: 'pstack-local-explorer', task: `Read ${workerPath} before anything else.\n${negToken} Inspect fixture.txt.`, async: false, model: 'mstack-test/script/model:off', timeoutMs: 20000 });
   assert.equal(negEvent?.isError, false, JSON.stringify(negEvent));
   const negOutput = negEvent.result.details.results[0].finalOutput;
   assert.match(negOutput, /WORKER_PROBE_RESULT:fallback/);
