@@ -61,6 +61,8 @@ Only the canonical `/poteto-mode` route is owned. The accidental `/potete-mode` 
 
 Use `/pstack default on` or `/pstack default off` to save the default; `/pstack default` shows it. Sessions and branches without an explicit choice follow that preference. An explicit `/poteto-mode off` always overrides a default of on.
 
+Run `/pstack loops` to review branch-observed loops and monitors. Poteto Mode asks for a completion condition on new idle loops and warns about repeated unchanged updates. See [loop hygiene](docs/configuration.md#loop-hygiene) for optional stall limits and cleanup.
+
 Run `/pstack insights --days 7` for a private [usage and friction report](docs/reference/insights.md) over local Pi sessions. The report is offline by default; samples and confirmed model suggestions are opt-in.
 
 Use `/goal <text>` to set branch intent without inference, `/goal` to show it, or `/goal --clear` to clear it. The first accepted task or goal names a never-named session locally, preferring a single Jira-style identifier. Existing names and explicit clears are preserved.
