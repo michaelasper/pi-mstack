@@ -147,5 +147,8 @@ test('packed Task mapping includes file-backed kickoff, top-level options, cwd g
   assert.equal(example.model, 'provider/model:high');
   assert.equal(example.cwd, '/absolute/existing-repository');
   assert.equal(example.output, '/absolute/reports/auth.md');
-  assert.deepEqual(example.options, { timeoutMs: 120000 });
+  assert.equal(example.timeoutMs, 120000);
+  assert.equal(example.options, undefined);
+  assert.match(taskSection, /subagent_agents.*subagent_status.*subagent_workflow/);
+  assert.doesNotMatch(taskSection, /subagents_enable/);
 });

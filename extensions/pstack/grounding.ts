@@ -53,8 +53,8 @@ export function registerGrounding(pi: ExtensionAPI, path: string, report: (ctx: 
     try {
       const api = await import('pi-subagents/workflow-resources');
       if (current !== generation) return;
-      const owner = pi.getAllTools().find(t => t.name === 'subagent' || t.name === 'subagents_enable');
-      if (!owner) throw Error(`Native owner is absent. Load pi-subagents@${subagentsVersion} and reload.`);
+      const owner = pi.getAllTools().find(t => t.name === 'subagent_workflow');
+      if (!owner) throw Error('subagent_workflow is absent. Check that pi-subagents is loaded and workflow-scripts is not disabled.');
       registration = api.registerWorkflowResource({ sessionId, definition: { name: 'pstack.ground', version: 1, resolve(args) {
         try {
           const request = parseGroundingRequest(args), state = snapshot;

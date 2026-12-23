@@ -9,7 +9,7 @@ import { PACKAGED_WORKER_AGENTS } from '../tools/render.mjs';
 
 const root = process.cwd();
 const repo = join(root, '.cache/cursor-plugins');
-const commit = '4d5593ed7f5d978ab643800443aad3d8c131d289';
+const commit = '48669ee2546d78385e7ef9373fa389050f03b910';
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'mstack-import-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -19,15 +19,15 @@ function fixture(t) {
 
 test('pinned source accounts for every record and Git executable bit', () => {
   const manifest = JSON.parse(readFileSync('upstream/manifest.json'));
-  assert.equal(manifest.records.length, 642);
+  assert.equal(manifest.records.length, 643);
   assert.equal(manifest.records.filter(r => r.gitMode === '100755').length, 5);
-  assert.equal(manifest.records.filter(r => /^skills\/[^/]+\/SKILL.md$/.test(r.sourcePath)).length, 59);
+  assert.equal(manifest.records.filter(r => /^skills\/[^/]+\/SKILL.md$/.test(r.sourcePath)).length, 60);
   validateSnapshot('upstream/pstack', manifest);
 });
 
 test('Git object inventory ignores checkout edits', { skip: !process.env.MSTACK_GIT_TESTS }, () => {
   const files = inventory({ repo, commit });
-  assert.equal(files.records.length, 642);
+  assert.equal(files.records.length, 643);
 });
 
 test('digest changes for template-only additions and vocabulary inventory changes', t => {

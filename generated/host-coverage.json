@@ -140,6 +140,12 @@
     ]
   },
   {
+    "path": "skills/no-prose/SKILL.md",
+    "terms": [
+      "Run another pstack skill"
+    ]
+  },
+  {
     "path": "skills/poteto-help/references/prompting.md",
     "terms": [
       "resume",

@@ -49,7 +49,8 @@ These are identity observations before tests, not execution attestation, proof t
 
 | Contract | Executable evidence |
 | --- | --- |
-| Pinned source | `tests/importer.test.mjs` checks 642 records, 59 top-level skills, five executable source files, hashes, and modes. |
+| Operator questions | `tests/ask.test.mjs` and `tests/ask-native.test.mjs` check validation, cancellation, flag gating and packed RPC dialogs. |
+| Pinned source | `tests/importer.test.mjs` checks 643 records, 60 top-level skills, five executable source files, hashes, and modes. |
 | Repository guardrails | `tests/guardrails.test.mjs` injects forbidden imports, malformed source, stale guidance, lock drift, and missing verification targets into isolated fixtures. |
 | Retained role identities | `tests/update.test.mjs` rejects malformed declarations, unknown or overlapping roles, and undeclared native metadata while preserving all 17 runtime identities. |
 | Idle callback ownership | `tests/idle-compaction-model.test.mjs` compares generated action traces with an independent ledger. Old callbacks cannot complete new attempts. |
@@ -92,23 +93,23 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/plan-native.test.mjs tests/idle-c
 
 ## Role launch usage
 
-The packed RPC tests use the configured Pi CLI and pi-subagents 0.90.0. They distinguish foreground launches and subprocess workflow children, verify that only mismatches write custom entries, and check that adding a notice preserves the native result and structured content. The diagnostics make no provider requests. Branch evidence includes a session reopen, fork cut, and tree navigation. The compaction tests inspect the provider request rather than treating a saved compaction entry as proof of restatement.
+The packed RPC tests use the configured Pi CLI and pi-subagents 0.91.0. They distinguish foreground launches and subprocess workflow children, verify that only mismatches write custom entries, and check that adding a notice preserves the native result and structured content. The diagnostics make no provider requests. Branch evidence includes a session reopen, fork cut, and tree navigation. The compaction tests inspect the provider request rather than treating a saved compaction entry as proof of restatement.
 
-The default suite uses the repository's pinned Pi. To repeat the narrow compatibility check with an independently installed Pi 1.7.0 and pi-subagents 0.90.0, set `MSTACK_PI_CLI` to that install's absolute `dist/bundle/cli.js` and run `node --test tests/role-usage-native.test.mjs`. This is not a change to the supported package peer range.
+The default suite uses the repository's pinned Pi. To repeat the narrow compatibility check with an independently installed Pi 1.11.0 and pi-subagents 0.91.0, set `MSTACK_PI_CLI` to that install's absolute `dist/bundle/cli.js` and run `node --test tests/role-usage-native.test.mjs`. This is not a change to the supported package peer range.
 
 ## Grounding execution
 
 `tests/grounding.test.mjs` exercises the exact gate source embedded in the workflow. It rejects missing native evidence, reused results, failed checks, mismatched saved references, unsupported policies, and invalid domain reports. It also checks UTF-8 limits and requested versus actual attribution.
 
-`tests/grounding-native.test.mjs` packs the current package and installs it independently with the requested actual Pi version and pi-subagents 0.90.0. Each case records RPC events, provider captures (verifying fresh explorer and explainer system prompts embed exact `worker.md` bytes), native status, saved reports, and unchanged settings hashes. The suite covers a held two-explorer barrier, evidence-only, refusal, blocked and schema-invalid reports, missing and malformed acceptance reports, owner policies, explicit launch rejection, abort, and concurrent invocations. Owner verified policy retains its harmless native verification command but blocks unsupported synthesis. Synthetic citations do not claim source inspection.
+`tests/grounding-native.test.mjs` packs the current package and installs it independently with the requested actual Pi version and pi-subagents 0.91.0. Each case records RPC events, provider captures (verifying fresh explorer and explainer system prompts embed exact `worker.md` bytes), native status, saved reports, and unchanged settings hashes. The suite covers a held two-explorer barrier, evidence-only, refusal, blocked and schema-invalid reports, missing and malformed acceptance reports, owner policies, explicit launch rejection, abort, and concurrent invocations. Owner verified policy retains its harmless native verification command but blocks unsupported synthesis. Synthetic citations do not claim source inspection.
 
 Run the supported version with a fresh evidence destination.
 
 ```sh
-MSTACK_GROUNDING_PI_VERSION=1.10.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.10.0 node --test tests/grounding-native.test.mjs
+MSTACK_GROUNDING_PI_VERSION=1.11.0 MSTACK_GROUNDING_EVIDENCE=/tmp/grounding-1.11.0 node --test tests/grounding-native.test.mjs
 ```
 
-These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.10.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
+These checks require npm registry access to install dependencies. Both CLI and native child SDK roots point into each independent install. The default `npm test` run includes the 1.11.0 matrix. Evidence destinations must not already contain case directories. Prior diagnostic evidence is never overwritten.
 
 ## Statechart execution and live verification
 
@@ -205,7 +206,7 @@ MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/goa
 
 `tests/context.test.mjs` separately checks an uncooperative provider deadline and branch invalidation. `tests/environment.test.mjs` checks scoped merging, size bounds and file containment. These tests do not establish protection against hostile local processes with the same filesystem permissions.
 
-The dependency tree pins Pi 1.10.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
+The dependency tree pins Pi 1.11.0. To rerun subprocess RPC, PTY and native-child checks against an already installed compatible host without changing dependencies, set `MSTACK_PI_CLI` to that host's absolute `dist/bundle/cli.js`. The helper also directs native children to that host package. SDK imports and TypeScript checks still use the pinned dependency tree.
 
 ```sh
 MSTACK_PI_CLI=/absolute/path/to/pi-coding-agent/dist/bundle/cli.js MSTACK_KEEP_TEST_ARTIFACTS=1 node --test tests/context-native.test.mjs tests/mode-input.test.mjs

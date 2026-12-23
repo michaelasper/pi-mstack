@@ -6,7 +6,7 @@ The extension owns `pstack/models.json` inside Pi's agent directory. `PI_CODING_
 
 The version is the literal string `pi-mstack/1`. Optional `potetoModeDefault` is a boolean, defaulting to `false` when omitted. `roles` maps labels from [the role registry](../port/roles.json) to scalar selectors or ordered nonempty panels. Unknown labels, invalid versions, and wrong scalar or panel shapes reject the file.
 
-The registry retains 17 native identities. Upstream pstack 0.15.49 declares nine of them. The other eight remain valid so saved settings keep loading. `how explorer` and `how explainer` still drive `pstack.ground`. Retention does not mean an upstream skill still uses a retired role.
+The registry retains 17 native identities. Upstream pstack 0.15.51 declares nine of them. The other eight remain valid so saved settings keep loading. `how explorer` and `how explainer` still drive `pstack.ground`. Retention does not mean an upstream skill still uses a retired role.
 
 This is an illustrative configuration, not a claim that these provider models are available.
 
@@ -81,7 +81,7 @@ The extension commands are `setup-pstack`, `pstack`, and `goal`. Mode routes use
 
 Mode entries use custom type `pi-mstack/mode` with version `1`. The latest explicit mode entry among active-branch ancestors determines the current state; otherwise the saved default applies. Even an explicit off while already off is recorded, so enabling the default later cannot undo it. Default changes affect new sessions and existing branches without explicit entries. Invalid configuration never enables the default or gets overwritten by the toggle. The extension sets separate system-prompt sections for mode and role data. It does not replace the host prompt, launch children, or intercept unrelated delegation.
 
-Doctor reports tool presence or inactivity from public metadata, and checks packaged agent tool and extension path declarations from `package.json` `pi.subagents.agents` against the current parent registry snapshot. It does not inspect user or project agent overrides, execute child extensions, or prove future child readiness. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect native list or get metadata before claiming the bundled definition's restrictions.
+Doctor reports tool presence or inactivity from public metadata, and checks packaged agent tool and extension path declarations from `package.json` `pi.subagents.agents` against the current parent registry snapshot. It does not inspect user or project agent overrides, execute child extensions, or prove future child readiness. Dependency versions and resolved agent provenance remain unverified where that metadata is unavailable. Native agent overrides are operator choices. A workflow must inspect `subagent_agents` metadata before claiming the bundled definition's restrictions.
 
 ## Role launch usage
 
@@ -89,7 +89,7 @@ When delegating for a role, put `pstack-role: <exact role name>` on its own line
 
 Pass the exact effective selector, including the listed thinking suffix. For `inherit-parent` and `auto`, pass the resolved parent selector, not the alias or an omitted `model`. A panel launch can match any available seat; append `#N` to check a particular seat in configured order, for example `pstack-role: arena runners#2`. An invalid tag is reported as unknown. Roles with invalid configuration or no available applicable seat are also unknown, not mismatches.
 
-Checks are observational. For a mismatch, Pi appends a one-line result notice and saves a `pi-mstack/role-launch` custom entry. All observations, including matched and unknown, are saved under `pi-mstack/role-usage` in the native `subagent` result details. Counts follow the current branch, using selectors resolved at launch time rather than rechecking old results. Management calls are excluded. Workflow child observations are included when the launch hook runs before the parent tool result; detached children starting after that result and launches without those tool hooks are not included. A match does not imply native preflight, launch success, or completion.
+Checks are observational. For a mismatch, Pi appends a one-line result notice and saves a `pi-mstack/role-launch` custom entry. All observations, including matched and unknown, are saved under `pi-mstack/role-usage` in the native `subagent` or `subagent_workflow` result details. Counts follow the current branch, using selectors resolved at launch time rather than rechecking old results. Management and validation-only calls are excluded. Workflow child observations are included when the launch hook runs before the parent tool result; detached children starting after that result and launches without those tool hooks are not included. A match does not imply native preflight, launch success, or completion.
 
 After manual or automatic compaction, the extension inserts the current role table after the compaction summary in the provider request. It does not save the restatement in the session transcript.
 
@@ -106,9 +106,9 @@ See [saved plans and idle compaction](reference/plans.md) for the data shape, re
 
 ## Structured questions
 
-`--pstack-ask` is an off-by-default boolean flag read at session start. It registers the `pstack_ask` tool ("Ask operator"), which shows 1 to 8 questions one at a time as Pi dialogs. Each question has an `id`, `question` text, up to 12 `options`, an optional `recommended` index (marked in the label), `allow_custom` (default true, adds "Type my own answer"), and `allow_multiple` (default false, repeats the choice until "Done" with no duplicates). An empty `options` list asks for free text.
+`--pstack-ask` is an off-by-default boolean flag read at session start. It registers the `pstack_ask` tool ("Ask operator"), which shows 1 to 8 questions one at a time as Pi dialogs. Each question has an `id`, `question` text, up to 12 `options`, an optional zero-based `recommended` index (marked in the label), `allow_custom` (default true, adds "Type my own answer"), and `allow_multiple` (default false, repeats the choice until "Done" with no duplicates). An empty `options` list asks for free text.
 
-The result is one `id: answer` line per question. If the operator cancels or the run aborts, the result lists the answers so far and says the rest were cancelled. Invalid input (duplicate ids, `recommended` out of range) is refused before any dialog. Without an interactive UI the tool returns an error that tells the model to ask a plain numbered question.
+IDs and option labels must be trimmed and single-line. The result is one `id: answer` line per question. Submitting blank custom text returns to the choices; cancelling the input ends the questionnaire. If the operator cancels or the run aborts, the result lists the answers so far and says the rest were cancelled. Invalid input (duplicate ids, `recommended` out of range) is refused before any dialog. Without an interactive UI the tool returns an error that tells the model to ask a plain numbered question.
 
 Upstream pstack skills call `AskQuestion`. To route it to this tool, add the mapping below to `pstack/environment.json` (see [Harness mappings](reference/environment.md)). Without the mapping, or without the flag, the skills ask a plain question. `/pstack doctor` reports the flag.
 

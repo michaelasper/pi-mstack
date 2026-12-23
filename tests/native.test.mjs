@@ -7,15 +7,13 @@ import { packed, isolated, captures, rpc } from './helpers.mjs';
 const sub = resolve('node_modules/pi-subagents');
 const loop = resolve('node_modules/@trevonistrevon/pi-loop');
 
-async function enableIfNeeded(client, env) {
+async function assertNativeTools(client, env) {
   await client.turn('Inspect available native tools');
-  if (captures(env).at(-1).tools.includes('subagents_enable')) {
-    writeFileSync(env.MSTACK_PLAN, JSON.stringify([{ name: 'subagents_enable', arguments: {} }]));
-    await client.turn('EXECUTE_TEST_PLAN enable');
-    const result = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagents_enable').at(-1);
-    assert.equal(result?.isError, false, JSON.stringify(result));
+  const parent = captures(env).at(-1);
+  for (const name of ['subagent', 'subagent_agents']) {
+    assert.ok(parent.tools.includes(name), `${name} active on first turn`);
+    assert.ok(parent.providerTools.some(tool => tool.name === name), `${name} declared on first turn`);
   }
-  assert.ok(captures(env).at(-1).tools.includes('subagent'));
 }
 
 function assertExited(pid) {
@@ -39,17 +37,18 @@ test('native dependencies discover packed agents, retain async child output, and
     for (const pid of new Set(captures(iso.env).map(c => c.pid))) assertExited(pid);
     if (!process.env.MSTACK_KEEP_TEST_ARTIFACTS) rmSync(artifact.dir, { recursive: true, force: true }); });
   await client.send('get_commands');
-  await enableIfNeeded(client, iso.env);
-  writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagent', arguments: { action: 'list', options: { capabilities: true } } }]));
+  await assertNativeTools(client, iso.env);
+  writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagent_agents', arguments: {} }]));
   await client.turn('EXECUTE_TEST_PLAN discover');
-  const discovery = client.records.filter(e => e.type === 'tool_execution_end').at(-1);
+  const discovery = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent_agents').at(-1);
   assert.equal(discovery.isError, false, JSON.stringify(discovery));
-  assert.match(JSON.stringify(discovery), /poteto-agent/);
-  assert.match(JSON.stringify(discovery), /comment-sicko/);
   const { name, version } = JSON.parse(readFileSync(join(artifact.packageRoot, 'package.json'), 'utf8'));
-  assert.ok(JSON.stringify(discovery).includes(`${name}@${version}`));
+  const rows = discovery.result.content[0].text.split('\n');
+  for (const agent of ['poteto-agent', 'comment-sicko']) {
+    assert.ok(rows.some(row => row.startsWith(`- ${agent} (${name}@${version}`)), `discover packaged ${agent}`);
+  }
   writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([
-    { name: 'subagent', arguments: { agent: 'comment-sicko', label: 'Review comments', task: `NATIVE_CHILD. Skill path ${join(artifact.packageRoot, 'generated/skills/no-comments/SKILL.md')}`, async: true, model: 'mstack-test/script/model:off', output, options: { timeoutMs: 15000, acceptance: { level: 'none', reason: 'scripted API contract test, not prose compliance' } } } },
+    { name: 'subagent', arguments: { agent: 'comment-sicko', label: 'Review comments', task: `NATIVE_CHILD. Skill path ${join(artifact.packageRoot, 'generated/skills/no-comments/SKILL.md')}`, async: true, model: 'mstack-test/script/model:off', output, timeoutMs: 15000, options: { acceptance: { level: 'none', reason: 'scripted API contract test, not prose compliance' } } } },
     { name: 'MonitorCreate', arguments: { command: 'sleep 0.3; printf monitor-retained-output', onDone: 'MONITOR_PROVIDER_WAKE' } },
   ]));
   const isMonitor = e => e.type === 'message_end' && e.message?.role === 'custom' && e.message.customType === 'pi-loop' && e.message.details?.trigger?.source === 'monitor:done';
@@ -99,7 +98,7 @@ test('native preflight rejects global scope, strict inheritance, per-agent restr
     const client = rpc({ dir, ...iso });
     try {
       await client.send('get_commands');
-      await enableIfNeeded(client, iso.env);
+      await assertNativeTools(client, iso.env);
       writeFileSync(iso.env.MSTACK_PLAN, JSON.stringify([{ name: 'subagent', arguments: { agent: 'comment-sicko', task: 'NATIVE_CHILD rejected', async: false, ...(item.model ? { model: item.model } : {}) } }]));
       await client.turn('EXECUTE_TEST_PLAN reject');
       const result = client.records.filter(e => e.type === 'tool_execution_end' && e.toolName === 'subagent').at(-1);

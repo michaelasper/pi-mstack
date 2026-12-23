@@ -7,13 +7,13 @@ The package ships two general local agents through the same generated resource p
 | `pstack-local-explorer` | `read`, `grep`, `find`, `ls` | Read local sources and return evidence. |
 | `pstack-local-worker` | `read`, `grep`, `find`, `ls`, `bash`, `edit`, `write` | Make and verify a bounded local change. |
 
-Both names resolve from the installed package, so `subagent({ action: "list" })` reports them with `source: package`. The package files are `generated/agents/pstack-local-explorer.md` and `generated/agents/pstack-local-worker.md`. Pi reads the `pi.subagents.agents` directory that `package.json` declares, so no runtime registration is required.
+Use `subagent_agents({ search: "pstack-local" })` to list both names with their source package and version. Use `subagent_agents({ agent: "pstack-local-explorer" })` or `subagent_agents({ agent: "pstack-local-worker" })` to inspect the effective definition, including its source, file path, tools, acceptance level, and system prompt. The package files are `generated/agents/pstack-local-explorer.md` and `generated/agents/pstack-local-worker.md`. pi-subagents reads the `pi.subagents.agents` directory that `package.json` declares, so no runtime registration is required.
 
-All six packaged agents (`poteto-agent`, `comment-sicko`, `pstack-local-explorer`, `pstack-local-worker`, `pstack-explorer`, and `pstack-explainer`) embed the finalized `generated/skills/poteto-mode/worker.md` rules at generation time and record the worker hash in `generated/index.json`. Once native `list` or `get` metadata verifies package provenance and current embedded rules within the current configuration, callers omit the `Read <path>/worker.md before anything else.` kickoff line and start directly with the goal and bounded task. Non-packaged targets, project or user shadows, prompts replaced with `agentOverrides.<name>.systemPrompt`, stale definitions, and unverifiable targets retain the `Read <absolute-Poteto-Mode-directory>/worker.md before anything else.` first-line kickoff (or block if that path cannot be supplied).
+All six packaged agents (`poteto-agent`, `comment-sicko`, `pstack-local-explorer`, `pstack-local-worker`, `pstack-explorer`, and `pstack-explainer`) embed the finalized `generated/skills/poteto-mode/worker.md` rules at generation time and record the worker hash in `generated/index.json`. Once the `subagent_agents` description confirms package provenance and current embedded rules in the active configuration, callers omit the `Read <path>/worker.md before anything else.` kickoff line and start directly with the goal and bounded task. Non-packaged targets, project or user shadows, prompts replaced with `agentOverrides.<name>.systemPrompt`, stale definitions, and unverifiable targets retain the `Read <absolute-Poteto-Mode-directory>/worker.md before anything else.` first-line kickoff (or block if that path cannot be supplied).
 
 ## Invocation
 
-Enable delegation first when the current session has not activated it. Then dispatch either agent directly, keeping `agent`, `task`, `async`, `model`, `cwd`, `worktree`, and `output` at the top level (never inside `options` or with `options.tools`).
+With pi-subagents loaded, call `subagent` directly. Keep `agent`, `task`, `async`, `model`, `cwd`, `context`, `worktree`, `output`, and `timeoutMs` at the top level. Use `options` for `acceptance` or `outputSchema`, not for a tool list. A launch runs in the background by default; set `async: false` to wait for the result.
 
 For kickoffs exceeding a few hundred lines, write the authorized brief once to a child-readable file and pass a one-line `task` pointing to it. Confirm that any local `cwd` already exists and is a directory before launch, or use native `worktree: true` from an eligible repository rather than guessing an uncreated worktree path. See [the generated Pi adapter](../../generated/docs/harness/pi.md#task) for the canonical `subagent` call example.
 
@@ -26,7 +26,7 @@ For kickoffs exceeding a few hundred lines, write the authorized brief once to a
 }
 ```
 
-The agents also work inside workflow scripts through `runs.run` and `runs.all`.
+Use `subagent_workflow({ file: "./local-work.js", async: false, options: { timeoutMs: 30000 } })` to run a script that calls `runs.run` or `runs.all` with these agents. Unlike a single launch, a workflow takes its overall deadline in `options.timeoutMs`.
 
 ## Defaults
 
@@ -44,7 +44,7 @@ The agents also work inside workflow scripts through `runs.run` and `runs.all`.
 
 Project instructions apply because these agents serve ordinary repository tasks. Global context and automatic skills stay out of a fresh child. Fresh context does not copy the parent transcript.
 
-Native pi-subagents 0.90.0 adds `contact_supervisor` to both child tool lists. That tool is the supervisory channel, not delegation and not an MCP grant. Captured provider declarations on this version are `read`, `grep`, `find`, `ls`, `contact_supervisor` for the explorer, plus `bash`, `edit`, and `write` for the worker. A schema-bound launch adds `structured_output`. No `subagent`, `bg_wait`, or MCP tool appears by default.
+Native pi-subagents 0.91.0 adds `contact_supervisor` to both child tool lists. That tool is the supervisory channel, not delegation and not an MCP grant. Captured provider declarations on this version are `read`, `grep`, `find`, `ls`, `contact_supervisor` for the explorer, plus `bash`, `edit`, and `write` for the worker. A schema-bound launch adds `structured_output`. No `subagent`, `subagent_wait`, or MCP tool appears in these fresh profiles by default.
 
 Both agents use the fenced child acceptance report that native acceptance injection requests. The worker must supply changed-files, commands-run, and no-staged-files evidence. An async worker launch also infers a required independent reviewer, so its accepted evidence waits at `review-required` until that review exists. A run whose child omits the report is rejected. An acceptance role is evidence policy only.
 
