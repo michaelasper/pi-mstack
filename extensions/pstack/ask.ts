@@ -7,6 +7,8 @@ const doneLabel = 'Done';
 const recommendedSuffix = ' (recommended)';
 const maxQuestions = 8;
 const maxOptions = 12;
+const unsafeLabel = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const validLabel = (value: string) => value.length > 0 && value === value.trim() && !unsafeLabel.test(value);
 
 const parameters = Type.Object({
   questions: Type.Array(Type.Object({
@@ -31,12 +33,12 @@ export function validate(params: AskParameters): string | undefined {
   const ids = new Set<string>();
   for (const [index, q] of questions.entries()) {
     const name = `Question ${index + 1}`;
-    if (typeof q?.id !== 'string' || !q.id || q.id.length > 64) return `${name} id must be 1 to 64 characters.`;
+    if (typeof q?.id !== 'string' || !validLabel(q.id) || q.id.includes(':') || q.id.length > 64) return `${name} id must be a trimmed, single-line label of 1 to 64 characters without a colon.`;
     if (ids.has(q.id)) return `Question id ${q.id} is duplicated.`;
     ids.add(q.id);
     if (typeof q.question !== 'string' || !q.question.trim() || q.question.length > 1000) return `${name} question must be 1 to 1000 characters.`;
     if (!Array.isArray(q.options) || q.options.length > maxOptions) return `${name} options must contain at most ${maxOptions} entries.`;
-    if (q.options.some(option => typeof option !== 'string' || !option.trim() || option.length > 200)) return `${name} options must be 1 to 200 characters each.`;
+    if (q.options.some(option => typeof option !== 'string' || !validLabel(option) || option.length > 200)) return `${name} options must be trimmed, single-line labels of 1 to 200 characters each.`;
     if (new Set(q.options).size !== q.options.length) return `${name} options must be unique.`;
     if (q.options.some(option => option === customLabel || option === doneLabel)) return `${name} options cannot be "${customLabel}" or "${doneLabel}".`;
     if (q.options.some(option => option.endsWith(recommendedSuffix))) return `${name} options cannot end with "${recommendedSuffix}".`;
@@ -49,14 +51,15 @@ export function validate(params: AskParameters): string | undefined {
 async function ask(q: Question, ctx: ExtensionToolContext, opts: Dialog): Promise<Answer | undefined> {
   const { ui } = ctx;
   const custom = q.allow_custom !== false;
+  const cancelled = () => opts.signal?.aborted;
   const label = (option: string, index: number) => (index === q.recommended ? option + recommendedSuffix : option);
   const typed = async () => {
     const value = await ui.input(q.question, 'Type your answer', opts);
-    return value?.trim() ? value.trim() : undefined;
+    return cancelled() ? undefined : value?.trim();
   };
   if (!q.options.length) {
     const value = await typed();
-    return value === undefined ? undefined : { id: q.id, answers: [value], custom: true };
+    return value ? { id: q.id, answers: [value], custom: true } : undefined;
   }
   const answers: string[] = [];
   let usedCustom = false;
@@ -66,24 +69,26 @@ async function ask(q: Question, ctx: ExtensionToolContext, opts: Dialog): Promis
     q.options.forEach((option, index) => { if (!answers.includes(option)) labels.set(label(option, index), option); });
     if (custom) labels.set(customLabel, null);
     if (q.allow_multiple && answers.length) labels.set(doneLabel, '');
-    const title = q.allow_multiple && answers.length ? `${q.question}\nSelected: ${answers.join('; ')}` : q.question;
+    const title = q.allow_multiple && answers.length ? `${q.question}\nSelected: ${answers.map(displayAnswer).join('; ')}` : q.question;
     const picked = await ui.select(title, [...labels.keys()], opts);
-    if (picked === undefined || !labels.has(picked)) return undefined;
+    if (cancelled() || picked === undefined) return undefined;
     const value = labels.get(picked);
+    if (value === undefined) return undefined;
     if (value === '') break;
     if (value === null) {
       const text = await typed();
-      if (text === undefined) continue;
-      if (answers.includes(text)) continue;
+      if (text === undefined) return undefined;
+      if (!text || answers.includes(text)) continue;
       answers.push(text);
       usedCustom = true;
-    } else answers.push(value as string);
+    } else answers.push(value);
     if (!q.allow_multiple) break;
   }
   return { id: q.id, answers, custom: usedCustom };
 }
 
-const line = (a: Answer) => `${a.id}: ${a.answers.join('; ')}`;
+const displayAnswer = (value: string) => unsafeLabel.test(value) || value.includes(';') ? JSON.stringify(value) : value;
+const line = (a: Answer) => `${a.id}: ${a.answers.map(displayAnswer).join('; ')}`;
 
 export function registerAsk(pi: ExtensionAPI) {
   let registered = false;
@@ -112,7 +117,7 @@ export function registerAsk(pi: ExtensionAPI) {
       pi.registerTool({
         name: askToolName,
         label: 'Ask operator',
-        description: `Ask the operator 1 to ${maxQuestions} structured questions in the Pi UI. Each has up to ${maxOptions} options, an optional recommended index, a typed custom answer (allow_custom, default true), and multiple selection (allow_multiple, default false). Empty options asks for free text. Returns one "id: answer" line per question.`,
+        description: `Ask the operator 1 to ${maxQuestions} structured questions in the Pi UI. Each has up to ${maxOptions} options, an optional zero-based recommended index, a typed custom answer (allow_custom, default true), and multiple selection (allow_multiple, default false). Empty options asks for free text. Returns one "id: answer" line per question.`,
         promptSnippet: 'Ask the operator structured multiple-choice questions',
         promptGuidelines: [
           'Use pstack_ask only for a product or preference call that no experiment or reading can settle.',

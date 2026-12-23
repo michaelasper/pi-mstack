@@ -103,6 +103,10 @@ test('invalid input is refused before any dialog', async () => {
     [{ questions: [q({ recommended: 2 })] }, /recommended/],
     [{ questions: [q({ recommended: -1 })] }, /recommended/],
     [{ questions: [q(), q()] }, /duplicated/],
+    [{ questions: [q({ id: '  ' })] }, /id/],
+    [{ questions: [q({ id: 'a\nb' })] }, /id/],
+    [{ questions: [q(), q({ id: 'b', options: ['Done '] })] }, /options/],
+    [{ questions: [q({ options: ['x\ny'] })] }, /options/],
     [{ questions: [q({ options: ['x', 'x'] })] }, /unique/],
     [{ questions: [q({ options: ['Done'] })] }, /Done/],
     [{ questions: [q({ options: ['x', 'x (recommended)'] })] }, /recommended/],
@@ -137,6 +141,22 @@ test('cancel mid-way reports answered questions and does not invent the rest', a
   const first = await feature(script(undefined).ui).run({ questions: [q()] });
   assert.match(first.content[0].text, /No questions were answered/);
   assert.equal(first.details.cancelled, true);
+});
+
+test('cancel in custom input or abort during multi-select never reopens a dialog', async () => {
+  const s = script('Type my own answer', undefined, 'x');
+  const result = await feature(s.ui).run({ questions: [q()] });
+  assert.deepEqual(result.details, { answers: [], cancelled: true });
+  assert.equal(s.left(), 1);
+  for (const picked of ['x', 'Type my own answer']) {
+    const live = new AbortController();
+    const ui = {
+      select: async () => { assert.equal(live.signal.aborted, false); live.abort(); return picked; },
+      input: () => assert.fail('input opened after abort'),
+    };
+    const during = await feature(ui).run({ questions: [q({ allow_multiple: true })] }, live.signal);
+    assert.deepEqual(during.details, { answers: [], cancelled: true });
+  }
 });
 
 test('abort signal stops before and during dialogs', async () => {
