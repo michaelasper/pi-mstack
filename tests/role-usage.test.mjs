@@ -132,7 +132,13 @@ test('launch extraction ignores management and walks structured tasks and parall
   assert.deepEqual(extractLaunchItems('subagent', { options: { script: 'return {};' } }), []);
   assert.deepEqual(extractLaunchItems('subagent', { tasks: [first, second] }), [first, second]);
   assert.deepEqual(extractLaunchItems('subagent', { chain: [first, { parallel: [second, first] }] }), [first, second, first]);
+  assert.deepEqual(extractLaunchItems('subagent', { options: { chain: [first, { parallel: [second, first] }] } }), [first, second, first]);
+  assert.deepEqual(extractLaunchItems('subagent', { options: { tasks: [first, second] } }), [first, second]);
+  for (const name of ['subagent_agents', 'subagent_status', 'subagent_resume', 'subagent_workflow']) {
+    assert.deepEqual(extractLaunchItems(name, first), []);
+  }
   assert.deepEqual(extractLaunchItems('subagent_launch', first), [first]);
+  assert.deepEqual(extractLaunchItems('subagent_launch', { ...first, resume: 'run' }), []);
 });
 
 test('branch reduction counts only completed results and reports unsupported records', () => {
@@ -181,11 +187,29 @@ test('role usage hooks strip explicit params, preserve structured results, and c
   }
 });
 
+test('registerRoleUsage applies parent model defaults once per task or chain item without rewriting native models', () => {
+  const handlers = new Map();
+  registerRoleUsage({ on: (name, run) => handlers.set(name, run), appendEntry: () => {} }, '/nonexistent/pstack/models.json');
+  const call = handlers.get('tool_call'), result = handlers.get('tool_result');
+  for (const batch of ['tasks', 'chain']) {
+    const first = { agent: 'pstack-explorer', task: 'one' }, second = { agent: 'pstack-explainer', task: 'two', model: 'provider/other:high' };
+    const input = { model: 'provider/script/model:medium', ...(batch === 'tasks' ? { tasks: [first, second] } : { options: { chain: [first, { parallel: [second] }] } }) };
+    const parent = { toolName: 'subagent', toolCallId: batch, input, content: [] };
+    const nested = { toolName: 'subagent_launch', toolCallId: batch + '/1', parentToolCallId: batch, input: { ...first, model: input.model } };
+    call(parent, ctx);
+    call(nested, ctx);
+    result({ ...nested, isError: false });
+    const records = result(parent).details[roleUsageKey];
+    assert.deepEqual(records.map(r => [r.requestedModel, r.status]), [[input.model, 'matched'], [second.model, 'mismatched']]);
+    assert.equal('model' in first, false);
+  }
+});
+
 test('registerRoleUsage only commits workflow launches with a successful child tool_result', () => {
   const handlers = new Map(), custom = [];
   registerRoleUsage({ on: (name, run) => handlers.set(name, run), appendEntry: (...entry) => custom.push(entry) }, '/nonexistent/pstack/models.json');
   const call = handlers.get('tool_call'), result = handlers.get('tool_result');
-  const workflow = { toolName: 'subagent', toolCallId: 'workflow', input: { workflow: './workflow.js' } };
+  const workflow = { toolName: 'subagent_workflow', toolCallId: 'workflow', input: { file: './workflow.js' } };
   const child = (id, model) => ({ toolName: 'subagent_launch', toolCallId: id, parentToolCallId: workflow.toolCallId, input: { role: 'bug-fix', agent: 'poteto-agent', model } });
   const approved = child('workflow/1', 'provider/other:high');
   const blocked = child('workflow/2', 'provider/other:low');

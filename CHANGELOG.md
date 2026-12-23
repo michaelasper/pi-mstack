@@ -4,12 +4,24 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
+### Migration
+
+- Upgrade Pi to 1.11.0 or later and install `npm:pi-subagents@0.91.0` and `npm:@trevonistrevon/pi-loop@0.8.8`. Node.js 22.19.0 remains the minimum.
+- Update prompts and tool permissions for the split subagent tools. Use `subagent` for launches, `subagent_agents` for discovery, `subagent_status` for run status and `subagent_workflow` for scripts or named resources such as `pstack.ground`. Remove `subagents_enable` and move launch `timeoutMs` to the top level. No saved settings migration is required for pi-mstack.
+
 ### Added
 
+- Update upstream pstack to 0.15.51, adding `/skill:no-prose`, stronger eval controls, and revised statechart guidance.
 - Opt-in `--pstack-ask` flag registers a `pstack_ask` tool that asks the operator up to 8 structured questions with recommended, custom, and multiple-choice answers. Set `"mappings": { "question": { "tool": "pstack_ask" } }` in `pstack/environment.json` to route upstream `AskQuestion` steps to it. `/pstack doctor` now lists `pstack-ask` in its feature flags.
 
 ### Fixed
 
+- Restore the packed foreground child test for selected built-in stdio MCP tools. Role usage and insights now recognize split workflow calls without double-counting batch launches.
+- Stop asking additional questions after an interrupted dialog. Reject ambiguous question labels before showing a dialog.
+- Retry registry verification on transient publication delays without retrying publication.
+- Update Acorn to 8.19.2, TypeBox to 1.4.12 and the TypeScript guardrail parser to 7.1.2.
 - `pstack_context` now sends its parameters as one object schema. Pi's Anthropic adapter keeps only top-level schema properties, so models saw an empty schema and had to guess `source` and `query`. Mixed or partial requests are still refused before any dispatch.
 
 ## [1.0.0] - 2026-12-14

@@ -152,13 +152,13 @@ async function checkImports(root, pkg) {
   if (!files.length) return findings;
   let API, SyntaxKind;
   try {
-    [{ API }, { SyntaxKind }] = await Promise.all([import('typescript/unstable/sync'), import('typescript/unstable/ast')]);
+    [{ API }, { SyntaxKind }] = await Promise.all([import('typescript/sync'), import('typescript/ast')]);
   } catch (error) {
     return [...findings, diagnostic('parser', 'scripts/guardrails.mjs', undefined, `The pinned TypeScript parser is unavailable, so import boundaries cannot be verified. ${error.message}`, 'Run npm ci --ignore-scripts in the repository root, then rerun this check.')];
   }
   const api = new API({ cwd: root });
   try {
-    const snapshot = api.updateSnapshot({ openFiles: files });
+    const snapshot = api.createSnapshot({ openFiles: files });
     try {
       for (const file of files) {
         const program = snapshot.getDefaultProjectForFile(file).program;

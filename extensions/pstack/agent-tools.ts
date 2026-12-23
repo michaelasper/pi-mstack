@@ -266,7 +266,7 @@ export function checkAgentTools(
   const inactive: string[] = [];
   const unverified: string[] = [];
   const missingExtensions: string[] = [];
-  const supervisorExempt = visible.has('subagent') || visible.has('subagents_enable');
+  const supervisorExempt = visible.has('subagent');
   for (const tool of agent.tools) {
     if (isNonLiteralTool(tool)) {
       unverified.push(tool);
@@ -538,6 +538,6 @@ export function formatAgentChecks(checks: readonly AgentToolCheck[]): string[] {
     lines.push(`${basename(entry.file)}: unavailable (${entry.reason}).`);
   }
   lines.push('Child tools, overrides and launch eligibility are unverified.');
-  lines.push('Inspect native list/get and ensure required child extensions are loaded.');
+  lines.push('Inspect subagent_agents and ensure required child extensions are loaded.');
   return lines;
 }

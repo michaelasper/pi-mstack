@@ -64,7 +64,10 @@ function scriptRequests(script: string): ChildRequest[] {
   return children;
 }
 
-export function workflowChildren(args: JsonObject, reply: () => string, result?: JsonObject) {
+export function workflowChildren(name: string, args: JsonObject, reply: () => string, result?: JsonObject) {
+  const split = name === 'subagent_workflow';
+  const options = object(args.options);
+  const defaultModel = text(split ? options?.model : args.model);
   const recorded = new Map<string, ChildRequest>();
   for (const observation of array(object(result?.details)?.[roleUsageKey])) {
     if (!isRoleLaunchRecord(observation) || observation.toolName !== 'subagent_launch' || !observation.agent) continue;
@@ -78,11 +81,15 @@ export function workflowChildren(args: JsonObject, reply: () => string, result?:
     const id = text(call.id);
     if (!id || recorded.has(id) || call.status !== 'ok') continue;
     const [child] = childRequest(call.arguments);
-    if (child) recorded.set(id, child);
+    if (child) recorded.set(id, { ...child, model: child.model ?? defaultModel });
   }
   if (recorded.size || hasLaunch) return { children: [...recorded.values()], literal: false };
-  if (args.workflow === 'parallel') return { children: array(object(args.args)?.tasks).flatMap(childRequest), literal: false };
-  const option = text(object(args.options)?.script);
-  const script = option && option !== 'null' ? option : args.workflow === true || args.workflow === 'true' ? replyScript(reply()) : undefined;
-  return { children: script ? scriptRequests(script) : [], literal: true };
+  const parallel = (split ? args.name : args.workflow) === 'parallel';
+  const inline = split ? args.file === undefined && args.name === undefined && args.script === undefined
+    : args.workflow === true || args.workflow === 'true';
+  const option = text(split ? args.script : options?.script);
+  const script = option && option !== 'null' ? option : inline ? replyScript(reply()) : undefined;
+  const children = parallel ? array(object(args.args)?.tasks).flatMap(childRequest) : script ? scriptRequests(script) : [];
+  for (const child of children) child.model ??= defaultModel;
+  return { children, literal: !parallel };
 }

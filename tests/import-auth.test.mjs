@@ -66,7 +66,10 @@ for (const boundary of ['preview', 'save']) for (const inherited of [false, true
   const importing = commands.get('setup-pstack').handler(`import ${source}`, ctx);
   await first.entered.promise;
   currentGate = second;
-  registry.registerProvider(provider);
+  // Pi 1.11 reuses the runtime lifetime signal for implicit refreshes. Give
+  // this competing refresh its own signal so the two gates stay independent.
+  const superseding = registry.refresh({ allowNetwork: false, signal: AbortSignal.timeout(10000) });
+  t.after(async () => { second.resolve(); await superseding; });
   await second.entered.promise;
   currentGate = undefined;
   first.resolve();

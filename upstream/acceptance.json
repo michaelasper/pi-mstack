@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "reviewDigest": "ff3bd03b0f83d5040fccf74d430bf699386dd8bf68d9593a2cdfd97dbe2cfb05",
+  "reviewDigest": "36ab662cf854c75d04b95bb3408b3abd99b5a0e0e571908666cd8ee098c7e425",
   "inputs": [
     {
       "path": "tools/importer.mjs",
@@ -8,7 +8,7 @@
     },
     {
       "path": "tools/render.mjs",
-      "sha256": "a74b8b998da1b2b202df04e45d9ed4b0d9ab845c310bcd493fc99ca78910c60b"
+      "sha256": "0145c74471e466062802a36971e905977b80906b5b84463c38c64561b773be39"
     },
     {
       "path": "tools/roles.mjs",
@@ -24,7 +24,7 @@
     },
     {
       "path": "port/mappings.json",
-      "sha256": "1946c67e44c0bf00f4a2ac0c9a009e58ae4ba56a59fdf213bae0bf2c34bc3bb4"
+      "sha256": "e761287d13125280707a1557c80baee0075093f3d903af4587dd72a0a7898de4"
     },
     {
       "path": "port/native-roles.json",
@@ -32,7 +32,7 @@
     },
     {
       "path": "port/patches.json",
-      "sha256": "83d33539d7d3da7799ab503a8441d24ea1110066d33c4aaba7dd14537cbc38ff"
+      "sha256": "6fa0c40ef73c893516875295b19edef9db2b0077b7c80affd0855900c21e23db"
     },
     {
       "path": "port/policy.json",

@@ -174,10 +174,10 @@ test('classifies unresolved, inactive, hidden, nonliteral unverified, contact_su
     declaration,
     [
       { name: 'read', exposure: 'direct' },
-      { name: 'subagents_enable', exposure: 'direct' },
+      { name: 'subagent', exposure: 'direct' },
       { name: 'contact_supervisor', exposure: 'direct' },
     ],
-    new Set(['read', 'subagents_enable']),
+    new Set(['read', 'subagent']),
   );
   assert.equal(withRegisteredInactivePlaceholder.kind, 'checked');
   assert.deepEqual(withRegisteredInactivePlaceholder.inactive, []);
