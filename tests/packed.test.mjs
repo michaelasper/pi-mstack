@@ -27,6 +27,8 @@ test('packed statechart property tests use the root fast-check pin and its ESM e
   for (const suite of ['lean-attribute', 'lean-render', 'differential']) {
     const source = readFileSync(join(scripts, 'test', suite + '.test.ts'), 'utf8');
     assert.match(source, /^import \* as fc from "fast-check";$/m, suite);
+    assert.match(source, /(?:await|return) fc\.assert\(/, suite);
+    if (suite === 'differential') assert.match(source, /fc\.defaultReporter\(\{ includeErrorInReport: true \}\)/);
   }
 });
 

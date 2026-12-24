@@ -14,6 +14,10 @@
       {
         "old": "import fc from \"fast-check\";",
         "new": "import * as fc from \"fast-check\";"
+      },
+      {
+        "old": "        includeErrorInReport: true,",
+        "new": "        noDefaultPlugins: true,\n        plugins: [fc.defaultReporter({ includeErrorInReport: true })],"
       }
     ]
   },
@@ -23,6 +27,10 @@
       {
         "old": "import fc from \"fast-check\";",
         "new": "import * as fc from \"fast-check\";"
+      },
+      {
+        "old": "  fc.assert(",
+        "new": "  return fc.assert("
       }
     ]
   },

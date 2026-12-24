@@ -408,7 +408,8 @@ test(
         seed: process.env.STATECHART_DIFFERENTIAL_SEED
           ? Number(process.env.STATECHART_DIFFERENTIAL_SEED)
           : undefined,
-        includeErrorInReport: true,
+        noDefaultPlugins: true,
+        plugins: [fc.defaultReporter({ includeErrorInReport: true })],
       },
     );
   },

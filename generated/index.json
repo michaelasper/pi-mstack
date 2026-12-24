@@ -3693,7 +3693,7 @@
   },
   {
     "path": "skills/statechart/scripts/test/differential.test.ts",
-    "sha256": "a7c16648b31f0cf3c2143b63ec1700f86f6193b5f7b791cb3f5350d343d6b926",
+    "sha256": "9482fb76fc85fa87e9c291b1bb61eb20e9c6a757a08d6c58155fe8cb32cf43c7",
     "gitMode": "100644",
     "sourceHash": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f",
     "adapterId": "exact:skills/statechart/scripts/test/differential.test.ts"
@@ -3742,7 +3742,7 @@
   },
   {
     "path": "skills/statechart/scripts/test/lean-attribute.test.ts",
-    "sha256": "87951d6825498324c5f5467d55a70c18d160257bc8f84bee73b29bdfbb9e4f32",
+    "sha256": "7f0ee27e88c3b53002d8d5f3c9160651123d329a0861c248254101587965164e",
     "gitMode": "100644",
     "sourceHash": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c",
     "adapterId": "exact:skills/statechart/scripts/test/lean-attribute.test.ts"
