@@ -4,6 +4,19 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-24
+
+### Fixed
+
+- Show numeric progress in `/pstack loops` when a monitor reports completed units. Partial updates preserve previously reported totals and messages.
+- Adapt statechart property tests to fast-check 5.0.1, which no longer exports a default module (#70).
+
+### Changed
+
+- Stop scanning branch history at the latest valid Poteto Mode choice and skip reading the saved default when that choice is explicit.
+- Refresh the pinned GitHub Actions and release with npm 12.2.3. The statechart jobs now focus on installed statechart and Lean checks instead of repeating the full CI suite.
+- Refresh the upstream pin to `3f7f415` (pstack 0.15.51, unchanged source), test against pi-loop 0.8.9, and refresh compatible lockfile dependencies.
+
 ## [2.1.0] - 2026-12-23
 
 ### Added

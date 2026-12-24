@@ -1,3 +1,4 @@
+import { validateToolArguments, type ToolCall } from '@earendil-works/pi-ai';
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from '@earendil-works/pi-coding-agent';
 
 type Input = Record<string, unknown>;
@@ -12,6 +13,7 @@ const tools = new Set(['LoopCreate', 'LoopUpdate', 'LoopDelete', 'MonitorCreate'
 type Observation = {
   id: string; kind: 'Loop' | 'Monitor'; prompt?: string; dynamic: boolean; paused: boolean;
   state?: string; metrics?: string; criteria?: string; wakes: number; repeats: number;
+  current?: number; total?: number;
 };
 
 // pi-loop 0.8.x reports failed operations as normal results with tone=error.
@@ -49,18 +51,33 @@ function nextRepeats(row: Observation, input: Input) {
   return row.repeats + 1;
 }
 
+// Replay only reported fields using Pi’s own coercion. Transcript arguments
+// precede validation; MonitorUpdate merges partial updates in the runtime.
+const monitorUpdate = {
+  name: 'MonitorUpdate', description: 'Monitor progress',
+  parameters: { type: 'object', properties: {
+    current: { type: 'number' }, total: { type: 'number' }, message: { type: 'string' },
+  } },
+};
+
 function apply(rows: Map<string, Observation>, event: NonNullable<ReturnType<typeof receipt>>, input: Input) {
   if (event.action === 'create') { rows.set(event.key, event.row); return; }
   if (event.action === 'end') { rows.delete(event.key); return; }
   const row = rows.get(event.key);
   if (!row) return;
   if (event.action === 'pause') { row.paused = true; row.repeats = 0; return; }
+  if (row.kind === 'Monitor') {
+    if (typeof input.current === 'number') row.current = input.current;
+    if (typeof input.total === 'number') row.total = input.total;
+    row.state = text(input.message) ?? row.state;
+    return;
+  }
   if (row.dynamic) {
     row.repeats = nextRepeats(row, input);
     row.paused = false;
   }
   row.prompt = text(input.prompt) ?? row.prompt;
-  row.state = text(row.kind === 'Monitor' ? input.message : input.state) ?? row.state;
+  row.state = text(input.state) ?? row.state;
   row.metrics = text(input.metrics) ?? row.metrics;
   row.criteria = text(input.doneCriteria) ?? row.criteria;
 }
@@ -93,21 +110,27 @@ function wake(rows: Map<string, Observation>, data: unknown, content: unknown) {
 // Read-only reconstruction: no new session records, no store access, no authority.
 export function branchLoops(entries: readonly SessionEntry[]) {
   const rows = new Map<string, Observation>();
-  const calls = new Map<string, { name: string; input: Input }>();
+  const calls = new Map<string, ToolCall>();
   for (const entry of entries) {
     if (entry.type === 'custom_message' && entry.customType === 'pi-loop') wake(rows, entry.details, entry.content);
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'assistant' && Array.isArray(message.content)) {
       for (const call of message.content) {
-        if (call?.type === 'toolCall' && tools.has(call.name) && object(call.arguments)) calls.set(call.id, { name: call.name, input: call.arguments });
+        if (call?.type === 'toolCall' && tools.has(call.name) && object(call.arguments)) calls.set(call.id, call);
       }
     } else if (message.role === 'toolResult') {
       const call = calls.get(message.toolCallId);
       calls.delete(message.toolCallId);
       if (!call || call.name !== message.toolName || message.isError) continue;
-      const event = receipt(call.name, call.input, message.details);
-      if (event) apply(rows, event, call.input);
+      const event = receipt(call.name, call.arguments, message.details);
+      if (!event) continue;
+      let input: Input = call.arguments;
+      if (call.name === monitorUpdate.name) {
+        try { input = validateToolArguments(monitorUpdate, call); }
+        catch { continue; } // An unreadable historical report must not break cleanup.
+      }
+      apply(rows, event, input);
     }
   }
   return [...rows.values()];
@@ -123,6 +146,7 @@ export function loopReport(entries: readonly SessionEntry[], cleanup = false) {
     const label = `${row.kind} #${row.id}${row.paused ? ' (paused)' : ''}`;
     if (cleanup) return label;
     const fields = [label, preview(row.prompt), `wakes: ${row.wakes}`, `state: ${preview(row.state)}`];
+    if (row.current !== undefined) fields.push(`progress: ${row.current}${row.total && row.total > 0 ? '/' + row.total : ''}`);
     if (row.metrics) fields.push(`metrics: ${preview(row.metrics)}`);
     if (row.dynamic) fields.push(`done: ${preview(row.criteria)}`, `unchanged: ${row.repeats}`);
     return fields.join(' · ');

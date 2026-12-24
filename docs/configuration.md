@@ -86,7 +86,7 @@ Doctor reports tool presence or inactivity from public metadata, and checks pack
 
 ## Loop hygiene
 
-Run `/pstack loops` to see the most recent 20 outstanding controllers observed on this session branch. Each row shows its ID, prompt or monitor description, observed wakes, and last reported state. Idle loops also show their completion criteria and unchanged update count. Monitor commands and output are not copied into the view.
+Run `/pstack loops` to see the most recent 20 outstanding controllers observed on this session branch. Each row shows its ID, prompt or monitor description, observed wakes, and last reported state. Idle loops also show their completion criteria and unchanged update count. For monitors, successful `MonitorUpdate` calls also show completed units and a positive total when provided. Monitor commands and output are not copied into the view.
 
 This is a transcript view, not a live inventory or proof of ownership. It pairs top-level `LoopCreate` and `MonitorCreate` calls with successful pi-loop result cards and follows updates, pauses, stops, and visible wakes. It can include inherited history and stale IDs. It misses nested calls, menu actions, and unrecorded completions. Workflows and orchestrations have separate native controls. Use `LoopList` and `MonitorList` for current status.
 

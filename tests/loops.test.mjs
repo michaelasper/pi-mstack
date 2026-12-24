@@ -123,6 +123,23 @@ test('branch replay pairs calls, distinguishes monitor IDs, and hides commands, 
   assert.deepEqual(branchLoops([...completed, entries[1]]), []);
 });
 
+test('monitor progress merges partial updates without exposing tool output or failed attempts', () => {
+  const entries = pair('a', 'MonitorCreate', { command: 'SECRET', description: 'Build' }, card('Monitor #1 running · SECRET', 'create'));
+  const progress = (id, args, error = false) => entries.push(...pair(id, 'MonitorUpdate', { monitorId: '1', ...args }, card('Monitor #1 · SECRET'), error));
+  progress('b', { current: 0, total: 20, message: 'compiling' });
+  assert.match(loopReport(entries), /progress: 0\/20/);
+  progress('c', { current: '4' });
+  progress('d', { current: 19, message: 'SECRET' }, true);
+  assert.match(loopReport(entries), /state: compiling.*progress: 4\/20/);
+  progress('e', { total: '' });
+  assert.match(loopReport(entries), /progress: 4\n/);
+  progress('f', { current: false, total: true });
+  progress('g', { current: 'bad data' });
+  assert.match(loopReport(entries), /progress: 0\/1/);
+  assert.doesNotMatch(loopReport(entries), /SECRET/);
+  assert.doesNotMatch(loopReport(entries, true), /compiling|progress:/);
+});
+
 test('raw numeric IDs correlate with native string IDs; scheduled journaling does not resume', () => {
   const entries = [
     ...pair('a', 'LoopCreate', { trigger: '1h' }, card('Loop #1 active · hourly', 'create')),

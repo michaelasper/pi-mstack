@@ -25,14 +25,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run check
-      - run: npm run typecheck
-      - run: npm test
+      # The matching CI matrix already runs typecheck and the entire contract suite.
+      - run: node --test tests/statechart.test.mjs
       - name: Check Lean analysis and recorded-output CLI without a Lean toolchain
         run: >-
           node --test
@@ -50,14 +50,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '22.19.0'
           cache: npm
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
-        with:
-          distribution: temurin
-          java-version: '17.0.15+6'
+      # Linux amd64 pin from adoptium/containers@30d5f31fe4d1360da008ef3205ec3d5bf7e5b53d (17/jdk/ubuntu/noble/Dockerfile).
+      - name: Install checksum-pinned Temurin 17.0.15+6 without API resolution
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.15%2B6/OpenJDK17U-jdk_x64_linux_hotspot_17.0.15_6.tar.gz' -o temurin.tar.gz
+          echo '9616877c733c9249328ea9bd83a5c8c30e0f9a7af180cac8ffda9034161c2df2  temurin.tar.gz' | sha256sum --check
+          mkdir temurin
+          tar -xzf temurin.tar.gz --strip-components=1 -C temurin
+          echo "JAVA_HOME=$RUNNER_TEMP/temurin" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/temurin/bin" >> "$GITHUB_PATH"
+          ./temurin/bin/java -version
       - run: npm ci --ignore-scripts
       - name: Fetch checksum-pinned TLC
         shell: bash
