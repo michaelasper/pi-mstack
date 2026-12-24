@@ -11,7 +11,7 @@ Use a POSIX shell with npm, Node.js 22.19 or later, and Pi 1.11.0 already instal
 In your terminal, run:
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.8.8
+pi install npm:@trevonistrevon/pi-loop@0.8.9
 pi install npm:pi-subagents@0.91.0
 pi install npm:pi-mstack
 ```

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "repository": "https://github.com/cursor/plugins",
-  "fullCommit": "48669ee2546d78385e7ef9373fa389050f03b910",
+  "fullCommit": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
   "subtree": "pstack",
   "pluginVersion": "0.15.51",
   "records": [
@@ -1719,8 +1719,9 @@
       "sha256": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d",
       "gitMode": "100644",
       "disposition": {
-        "kind": "copy",
-        "outputPath": "skills/statechart/scripts/package.json"
+        "kind": "adapt",
+        "outputPath": "skills/statechart/scripts/package.json",
+        "adapterId": "fast-check-5"
       }
     },
     {
@@ -5114,8 +5115,9 @@
       "sha256": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f",
       "gitMode": "100644",
       "disposition": {
-        "kind": "copy",
-        "outputPath": "skills/statechart/scripts/test/differential.test.ts"
+        "kind": "adapt",
+        "outputPath": "skills/statechart/scripts/test/differential.test.ts",
+        "adapterId": "fast-check-5"
       }
     },
     {
@@ -5177,8 +5179,9 @@
       "sha256": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c",
       "gitMode": "100644",
       "disposition": {
-        "kind": "copy",
-        "outputPath": "skills/statechart/scripts/test/lean-attribute.test.ts"
+        "kind": "adapt",
+        "outputPath": "skills/statechart/scripts/test/lean-attribute.test.ts",
+        "adapterId": "fast-check-5"
       }
     },
     {
@@ -5744,8 +5747,9 @@
       "sha256": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576",
       "gitMode": "100644",
       "disposition": {
-        "kind": "copy",
-        "outputPath": "skills/statechart/scripts/test/lean-render.test.ts"
+        "kind": "adapt",
+        "outputPath": "skills/statechart/scripts/test/lean-render.test.ts",
+        "adapterId": "fast-check-5"
       }
     },
     {

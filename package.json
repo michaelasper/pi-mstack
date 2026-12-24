@@ -1,6 +1,6 @@
 {
   "name": "pi-mstack",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -82,7 +82,7 @@
   "devDependencies": {
     "@earendil-works/pi-ai": "1.11.0",
     "@earendil-works/pi-coding-agent": "1.11.0",
-    "@trevonistrevon/pi-loop": "0.8.8",
+    "@trevonistrevon/pi-loop": "0.8.9",
     "@types/node": "26.6.12",
     "fast-check": "5.0.1",
     "typescript": "7.1.2"

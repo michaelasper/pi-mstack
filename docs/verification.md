@@ -128,6 +128,8 @@ node --test tests/statechart.test.mjs
 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 ```
 
+Keep the upstream TLC 1.7.4 pin for pstack 0.15.51. TLC 1.8.0 passed the two installed MediaPlayer fixtures but failed the full corpus, including a PickWorker parser error and different TwoPhase step counts. Check the corpus before overriding the jar or changing the pin.
+
 With `TLA2TOOLS` set to that verified jar's absolute path and `JAVA` set to the Java executable, reproduce the live checks with:
 
 ```sh
@@ -139,7 +141,7 @@ The corpus tests compare real TLC results with retained reports and charts. The 
 
 ### Lean analysis and recorded-output checks
 
-The statechart CI matrix also runs the upstream Lean analysis and CLI replay suites with the pinned `fast-check` development dependency. Reproduce them with:
+The statechart CI matrix runs the packed statechart tests and the upstream Lean analysis and CLI replay suites. The matching CI jobs run the full contract suite and typecheck, so the statechart jobs do not repeat them. Exact adapters use namespace imports for fast-check 5 in the three property suites and align the generated scripts manifest with the root development pin. Reproduce them with:
 
 ```sh
 node --test generated/skills/statechart/scripts/test/lean-attribute.test.ts generated/skills/statechart/scripts/test/lean-deps.test.ts generated/skills/statechart/scripts/test/lean-steps.test.ts generated/skills/statechart/scripts/test/lean-view.test.ts generated/skills/statechart/scripts/test/lean-cli.test.ts
