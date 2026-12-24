@@ -131,8 +131,11 @@ test('monitor progress merges partial updates without exposing tool output or fa
   progress('c', { current: '4' });
   progress('d', { current: 19, message: 'SECRET' }, true);
   assert.match(loopReport(entries), /state: compiling.*progress: 4\/20/);
-  progress('e', { total: 0 });
+  progress('e', { total: '' });
   assert.match(loopReport(entries), /progress: 4\n/);
+  progress('f', { current: false, total: true });
+  progress('g', { current: 'bad data' });
+  assert.match(loopReport(entries), /progress: 0\/1/);
   assert.doesNotMatch(loopReport(entries), /SECRET/);
   assert.doesNotMatch(loopReport(entries, true), /compiling|progress:/);
 });

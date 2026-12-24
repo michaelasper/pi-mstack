@@ -440,7 +440,7 @@ test('defaults preserve grounding base templates and embed worker bytes', () => 
     assert.ok(generated.slice(start).includes(`<pi-mstack-worker sha256="${workerHash}">\n${workerBytes.toString('utf8')}</pi-mstack-worker>\n`), name);
     assert.equal(createHash('sha256').update(Buffer.from(generated.slice(0, start), 'utf8')).digest('hex'), expected, name);
   }
-  assert.equal(hash(join(pkg, 'upstream/manifest.json')), '5bf290dbc8aa84afaa3387a107152e4a29108b2de7a06751a035a9a58a498a69');
+  assert.equal(hash(join(pkg, 'upstream/manifest.json')), 'e6731ac62b2238d429f85f2df78a0f804bef50b2316b5559fcb14c627b1e77b7');
 });
 
 test('packaged child with embedded worker rules reads task fixture with zero worker.md reads while copied shadow and overridden prompt read worker.md', { timeout: 60000 }, async t => {

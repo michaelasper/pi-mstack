@@ -1,3 +1,4 @@
+import { validateToolArguments, type ToolCall } from '@earendil-works/pi-ai';
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from '@earendil-works/pi-coding-agent';
 
 type Input = Record<string, unknown>;
@@ -50,11 +51,14 @@ function nextRepeats(row: Observation, input: Input) {
   return row.repeats + 1;
 }
 
-// Pi may coerce numeric strings before execution, leaving the original arguments in history.
-function progressNumber(value: unknown) {
-  const n = typeof value === 'string' && value.trim() ? Number(value) : value;
-  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
-}
+// Replay only reported fields using Pi’s own coercion. Transcript arguments
+// precede validation; MonitorUpdate merges partial updates in the runtime.
+const monitorUpdate = {
+  name: 'MonitorUpdate', description: 'Monitor progress',
+  parameters: { type: 'object', properties: {
+    current: { type: 'number' }, total: { type: 'number' }, message: { type: 'string' },
+  } },
+};
 
 function apply(rows: Map<string, Observation>, event: NonNullable<ReturnType<typeof receipt>>, input: Input) {
   if (event.action === 'create') { rows.set(event.key, event.row); return; }
@@ -63,9 +67,8 @@ function apply(rows: Map<string, Observation>, event: NonNullable<ReturnType<typ
   if (!row) return;
   if (event.action === 'pause') { row.paused = true; row.repeats = 0; return; }
   if (row.kind === 'Monitor') {
-    // Native MonitorUpdate merges partial reports. Never copy command or output text from a card.
-    row.current = progressNumber(input.current) ?? row.current;
-    row.total = progressNumber(input.total) ?? row.total;
+    if (typeof input.current === 'number') row.current = input.current;
+    if (typeof input.total === 'number') row.total = input.total;
     row.state = text(input.message) ?? row.state;
     return;
   }
@@ -107,21 +110,27 @@ function wake(rows: Map<string, Observation>, data: unknown, content: unknown) {
 // Read-only reconstruction: no new session records, no store access, no authority.
 export function branchLoops(entries: readonly SessionEntry[]) {
   const rows = new Map<string, Observation>();
-  const calls = new Map<string, { name: string; input: Input }>();
+  const calls = new Map<string, ToolCall>();
   for (const entry of entries) {
     if (entry.type === 'custom_message' && entry.customType === 'pi-loop') wake(rows, entry.details, entry.content);
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'assistant' && Array.isArray(message.content)) {
       for (const call of message.content) {
-        if (call?.type === 'toolCall' && tools.has(call.name) && object(call.arguments)) calls.set(call.id, { name: call.name, input: call.arguments });
+        if (call?.type === 'toolCall' && tools.has(call.name) && object(call.arguments)) calls.set(call.id, call);
       }
     } else if (message.role === 'toolResult') {
       const call = calls.get(message.toolCallId);
       calls.delete(message.toolCallId);
       if (!call || call.name !== message.toolName || message.isError) continue;
-      const event = receipt(call.name, call.input, message.details);
-      if (event) apply(rows, event, call.input);
+      const event = receipt(call.name, call.arguments, message.details);
+      if (!event) continue;
+      let input: Input = call.arguments;
+      if (call.name === monitorUpdate.name) {
+        try { input = validateToolArguments(monitorUpdate, call); }
+        catch { continue; } // An unreadable historical report must not break cleanup.
+      }
+      apply(rows, event, input);
     }
   }
   return [...rows.values()];
