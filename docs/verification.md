@@ -122,7 +122,7 @@ The offline regression suite is included in `npm test`. Run it separately with:
 node --test tests/statechart.test.mjs
 ```
 
-`.github/workflows/statechart.yml` tests npm-layout execution on Linux and macOS, including the minimum supported Node 22.19.0. Its separate live job uses Temurin 17.0.15+6 and TLC 1.7.4, verifying the jar's SHA-256 before execution:
+`.github/workflows/statechart.yml` tests npm-layout execution on Linux and macOS, including the minimum supported Node 22.19.0. Its separate live job downloads Temurin 17.0.15+6 for Linux x64 directly from the GitHub release. It verifies the JDK archive against the [historical Dockerfile checksum](https://github.com/adoptium/containers/blob/30d5f31fe4d1360da008ef3205ec3d5bf7e5b53d/17/jdk/ubuntu/noble/Dockerfile) before extraction, without relying on the Adoptium API. It also verifies the TLC 1.7.4 jar’s SHA-256 before execution:
 
 ```text
 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
