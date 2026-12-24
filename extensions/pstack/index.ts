@@ -25,13 +25,13 @@ import { formatModeStatus, playbookSectionKey, playbookSelectionInstruction, reg
 
 export const modeType = 'pi-mstack/mode';
 function branchMode(entries: readonly SessionEntry[]): boolean | undefined {
-  let enabled: boolean | undefined;
-  for (const entry of entries) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
     if (entry.type !== 'custom' || entry.customType !== modeType) continue;
     const data: unknown = entry.data;
-    if (typeof data === 'object' && data !== null && 'version' in data && data.version === 1 && 'enabled' in data && typeof data.enabled === 'boolean') enabled = data.enabled;
+    if (typeof data === 'object' && data !== null && 'version' in data && data.version === 1 && 'enabled' in data && typeof data.enabled === 'boolean') return data.enabled;
   }
-  return enabled;
+  return undefined;
 }
 export function enabledOnBranch(entries: readonly SessionEntry[], defaultEnabled = false): boolean {
   return branchMode(entries) ?? defaultEnabled;
@@ -85,7 +85,7 @@ export default function pstack(pi: ExtensionAPI) {
     const state = loadConfig(path);
     return state.kind === 'valid' && state.config.potetoModeDefault === true;
   };
-  const isEnabled = (ctx: ExtensionContext) => enabledOnBranch(ctx.sessionManager.getBranch(), defaultMode());
+  const isEnabled = (ctx: ExtensionContext) => branchMode(ctx.sessionManager.getBranch()) ?? defaultMode();
   function collisions() {
     const commands = pi.getCommands(), problems: string[] = [];
     for (const name of ['setup-pstack', 'pstack']) {

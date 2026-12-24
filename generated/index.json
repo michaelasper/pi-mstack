@@ -256,7 +256,7 @@
   },
   {
     "path": "skills/poteto-help/SKILL.md",
-    "sha256": "897063043f5991cd159dac9d6761a8295e47e2f8ee27c7230866deff593e5aab",
+    "sha256": "c38aac9b59037463f4e8bf123f86db1f44eab262be5ed92269d9225c804373db",
     "gitMode": "100644",
     "sourceHash": "6fe8944414549949da1f4ae23935c7b238a24c54a35b77314ce30d1a40614412",
     "adapterId": "exact:skills/poteto-help/SKILL.md"
@@ -1047,10 +1047,10 @@
   },
   {
     "path": "skills/statechart/scripts/package.json",
-    "sha256": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d",
+    "sha256": "4c78b0ce3f1bdd2e0ae7e2c72a78ac66c0caa1e1a116ff062d61c11cb382231b",
     "gitMode": "100644",
     "sourceHash": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d",
-    "adapterId": "copy"
+    "adapterId": "exact:skills/statechart/scripts/package.json"
   },
   {
     "path": "skills/statechart/scripts/passes/annotate.ts",
@@ -3693,10 +3693,10 @@
   },
   {
     "path": "skills/statechart/scripts/test/differential.test.ts",
-    "sha256": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f",
+    "sha256": "a7c16648b31f0cf3c2143b63ec1700f86f6193b5f7b791cb3f5350d343d6b926",
     "gitMode": "100644",
     "sourceHash": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f",
-    "adapterId": "copy"
+    "adapterId": "exact:skills/statechart/scripts/test/differential.test.ts"
   },
   {
     "path": "skills/statechart/scripts/test/drawn.ts",
@@ -3742,10 +3742,10 @@
   },
   {
     "path": "skills/statechart/scripts/test/lean-attribute.test.ts",
-    "sha256": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c",
+    "sha256": "87951d6825498324c5f5467d55a70c18d160257bc8f84bee73b29bdfbb9e4f32",
     "gitMode": "100644",
     "sourceHash": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c",
-    "adapterId": "copy"
+    "adapterId": "exact:skills/statechart/scripts/test/lean-attribute.test.ts"
   },
   {
     "path": "skills/statechart/scripts/test/lean-cli.test.ts",
@@ -4183,10 +4183,10 @@
   },
   {
     "path": "skills/statechart/scripts/test/lean-render.test.ts",
-    "sha256": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576",
+    "sha256": "ddb347776958ab822736048ebaede4042420f228d0049462c64bd1f2f74c9d1a",
     "gitMode": "100644",
     "sourceHash": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576",
-    "adapterId": "copy"
+    "adapterId": "exact:skills/statechart/scripts/test/lean-render.test.ts"
   },
   {
     "path": "skills/statechart/scripts/test/lean-steps.test.ts",

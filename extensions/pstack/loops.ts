@@ -12,6 +12,7 @@ const tools = new Set(['LoopCreate', 'LoopUpdate', 'LoopDelete', 'MonitorCreate'
 type Observation = {
   id: string; kind: 'Loop' | 'Monitor'; prompt?: string; dynamic: boolean; paused: boolean;
   state?: string; metrics?: string; criteria?: string; wakes: number; repeats: number;
+  current?: number; total?: number;
 };
 
 // pi-loop 0.8.x reports failed operations as normal results with tone=error.
@@ -49,18 +50,31 @@ function nextRepeats(row: Observation, input: Input) {
   return row.repeats + 1;
 }
 
+// Pi may coerce numeric strings before execution, leaving the original arguments in history.
+function progressNumber(value: unknown) {
+  const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+}
+
 function apply(rows: Map<string, Observation>, event: NonNullable<ReturnType<typeof receipt>>, input: Input) {
   if (event.action === 'create') { rows.set(event.key, event.row); return; }
   if (event.action === 'end') { rows.delete(event.key); return; }
   const row = rows.get(event.key);
   if (!row) return;
   if (event.action === 'pause') { row.paused = true; row.repeats = 0; return; }
+  if (row.kind === 'Monitor') {
+    // Native MonitorUpdate merges partial reports. Never copy command or output text from a card.
+    row.current = progressNumber(input.current) ?? row.current;
+    row.total = progressNumber(input.total) ?? row.total;
+    row.state = text(input.message) ?? row.state;
+    return;
+  }
   if (row.dynamic) {
     row.repeats = nextRepeats(row, input);
     row.paused = false;
   }
   row.prompt = text(input.prompt) ?? row.prompt;
-  row.state = text(row.kind === 'Monitor' ? input.message : input.state) ?? row.state;
+  row.state = text(input.state) ?? row.state;
   row.metrics = text(input.metrics) ?? row.metrics;
   row.criteria = text(input.doneCriteria) ?? row.criteria;
 }
@@ -123,6 +137,7 @@ export function loopReport(entries: readonly SessionEntry[], cleanup = false) {
     const label = `${row.kind} #${row.id}${row.paused ? ' (paused)' : ''}`;
     if (cleanup) return label;
     const fields = [label, preview(row.prompt), `wakes: ${row.wakes}`, `state: ${preview(row.state)}`];
+    if (row.current !== undefined) fields.push(`progress: ${row.current}${row.total && row.total > 0 ? '/' + row.total : ''}`);
     if (row.metrics) fields.push(`metrics: ${preview(row.metrics)}`);
     if (row.dynamic) fields.push(`done: ${preview(row.criteria)}`, `unchanged: ${row.repeats}`);
     return fields.join(' · ');

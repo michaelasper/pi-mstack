@@ -22,6 +22,10 @@
   ],
   "basenames": [],
   "replacements": {
+    "skills/statechart/scripts/package.json": "fast-check-5",
+    "skills/statechart/scripts/test/differential.test.ts": "fast-check-5",
+    "skills/statechart/scripts/test/lean-attribute.test.ts": "fast-check-5",
+    "skills/statechart/scripts/test/lean-render.test.ts": "fast-check-5",
     "skills/statechart/scripts/statechart": "statechart-node-loader",
     "skills/statechart/scripts/test/cli.test.ts": "canonical-symlink-fixture",
     "agents/poteto-agent.md": "poteto-agent",

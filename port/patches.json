@@ -1,4 +1,40 @@
 {
+  "skills/statechart/scripts/package.json": {
+    "sourceHash": "2c36842f391275b0f343a38947560adee155fab4a744eacef1e595e9f07c4e3d",
+    "edits": [
+      {
+        "old": "\"fast-check\": \"4.5.3\"",
+        "new": "\"fast-check\": \"5.0.1\""
+      }
+    ]
+  },
+  "skills/statechart/scripts/test/differential.test.ts": {
+    "sourceHash": "d4d64a7d17b4630616e797f1b184848c2a8b7712777d9982cafee81dc6046a9f",
+    "edits": [
+      {
+        "old": "import fc from \"fast-check\";",
+        "new": "import * as fc from \"fast-check\";"
+      }
+    ]
+  },
+  "skills/statechart/scripts/test/lean-attribute.test.ts": {
+    "sourceHash": "1d47b3c4e09f66a98548466b91dfda90540b278d65ed2563943e6fef0969b74c",
+    "edits": [
+      {
+        "old": "import fc from \"fast-check\";",
+        "new": "import * as fc from \"fast-check\";"
+      }
+    ]
+  },
+  "skills/statechart/scripts/test/lean-render.test.ts": {
+    "sourceHash": "7dc81448fcf93cd6d73b65158813f7e964cd0ddb54faa684572ffd6dfe0a8576",
+    "edits": [
+      {
+        "old": "import fc from \"fast-check\";",
+        "new": "import * as fc from \"fast-check\";"
+      }
+    ]
+  },
   "skills/statechart/scripts/statechart": {
     "sourceHash": "aeffb7077850fd4c225e3d18049ca6ed7b988cf48e88cd8463526a7feaa74d13",
     "edits": [
@@ -223,7 +259,7 @@
       },
       {
         "old": "1. Install with `/add-plugin pstack` in chat, or from Customize in the sidebar.",
-        "new": "1. Install `npm:@trevonistrevon/pi-loop@0.8.8`, `npm:pi-subagents@0.91.0`, and this local package with three explicit `pi install` commands."
+        "new": "1. Install `npm:@trevonistrevon/pi-loop@0.8.9`, `npm:pi-subagents@0.91.0`, and this local package with three explicit `pi install` commands."
       },
       {
         "old": "3. Start a real task with `/poteto-mode`, a goal, and a check that can pass or fail.",

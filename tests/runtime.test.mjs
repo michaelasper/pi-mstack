@@ -131,6 +131,13 @@ test('mode reduction follows only ancestors, including explicit off', () => {
   assert.equal(enabledOnBranch(manager.getBranch(), true), false);
 });
 
+test('mode lookup skips invalid entries and stops at the newest valid choice', () => {
+  const mode = data => ({ type: 'custom', customType: 'pi-mstack/mode', data });
+  const older = { get type() { assert.fail('unexpected read of older history'); } };
+  const entries = [older, mode({ version: 1, enabled: false }), mode({ version: 2, enabled: true }), mode({ version: 1, enabled: 'true' })];
+  assert.equal(enabledOnBranch(entries, true), false);
+});
+
 test('picker scope and role status are distinct, explicit parent defeats omission', () => {
   const model = { provider: 'provider', id: 'owner/model', reasoning: false };
   const other = { ...model, id: 'other' };

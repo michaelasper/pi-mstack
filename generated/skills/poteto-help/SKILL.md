@@ -39,7 +39,7 @@ When the model rule is missing and it matters, ask whether the user wants to pic
 
 ## Get set up
 
-1. Install `npm:@trevonistrevon/pi-loop@0.8.8`, `npm:pi-subagents@0.91.0`, and this local package with three explicit `pi install` commands.
+1. Install `npm:@trevonistrevon/pi-loop@0.8.9`, `npm:pi-subagents@0.91.0`, and this local package with three explicit `pi install` commands.
 2. Run [`/setup-pstack`](../setup-pstack/SKILL.md). It offers authenticated models within the session picker scope, configures exact role selectors and ordered panels, and atomically saves only after confirmation. There is no Cursor budget conversion.
 3. Start a real task with `/skill:poteto-mode`, a goal, and a check that can pass or fail.
 
