@@ -122,11 +122,13 @@ The offline regression suite is included in `npm test`. Run it separately with:
 node --test tests/statechart.test.mjs
 ```
 
-`.github/workflows/statechart.yml` tests npm-layout execution on Linux and macOS, including the minimum supported Node 22.19.0. Its separate live job uses Temurin 17.0.15+6 and TLC 1.7.4, verifying the jar's SHA-256 before execution:
+`.github/workflows/statechart.yml` tests npm-layout execution on Linux and macOS, including the minimum supported Node 22.19.0. Its separate live job downloads Temurin 17.0.15+6 for Linux x64 directly from the GitHub release. It verifies the JDK archive against the [historical Dockerfile checksum](https://github.com/adoptium/containers/blob/30d5f31fe4d1360da008ef3205ec3d5bf7e5b53d/17/jdk/ubuntu/noble/Dockerfile) before extraction, without relying on the Adoptium API. It also verifies the TLC 1.7.4 jar’s SHA-256 before execution:
 
 ```text
 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 ```
+
+Keep the upstream TLC 1.7.4 pin for pstack 0.15.51. TLC 1.8.0 passed the two installed MediaPlayer fixtures but failed the full corpus, including a PickWorker parser error and different TwoPhase step counts. Check the corpus before overriding the jar or changing the pin.
 
 With `TLA2TOOLS` set to that verified jar's absolute path and `JAVA` set to the Java executable, reproduce the live checks with:
 
@@ -139,7 +141,7 @@ The corpus tests compare real TLC results with retained reports and charts. The 
 
 ### Lean analysis and recorded-output checks
 
-The statechart CI matrix also runs the upstream Lean analysis and CLI replay suites with the pinned `fast-check` development dependency. Reproduce them with:
+The statechart CI matrix runs the packed statechart tests and the upstream Lean analysis and CLI replay suites. The matching CI jobs run the full contract suite and typecheck, so the statechart jobs do not repeat them. Exact adapters use namespace imports for fast-check 5 in the three property suites and align the generated scripts manifest with the root development pin. Reproduce them with:
 
 ```sh
 node --test generated/skills/statechart/scripts/test/lean-attribute.test.ts generated/skills/statechart/scripts/test/lean-deps.test.ts generated/skills/statechart/scripts/test/lean-steps.test.ts generated/skills/statechart/scripts/test/lean-view.test.ts generated/skills/statechart/scripts/test/lean-cli.test.ts

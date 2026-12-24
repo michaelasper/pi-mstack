@@ -66,7 +66,7 @@ In npm package settings, add a GitHub Actions trusted publisher for owner `micha
 
 The GitHub `npm` environment restricts deployment to protected branches. For an additional human approval gate, configure a required reviewer in environment settings. Check the tag, commit, CI, and rehearsal before approving publication. Naming an environment in YAML alone does not configure approval rules. Keep dependency updates subject to the protected pull-request checks.
 
-The workflow uses GitHub-hosted runners, Node 24 and npm 11.6.2. Only the publication job receives `id-token: write`. No persistent npm token is configured. Consult [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for account requirements.
+The workflow uses GitHub-hosted runners, Node 24 and npm 12.2.3. Only the publication job receives `id-token: write`. No persistent npm token is configured. Consult [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for account requirements.
 
 Dispatch **npm release** from `main`, choose the reviewed tag, and explicitly enable **publish**. Preparation runs again. Publication waits for configured environment approval, downloads the prepared archive, verifies it against the exact prepared commit, and rejects used versions or versions no newer than `latest`. It publishes that archive with provenance and checks registry integrity.
 

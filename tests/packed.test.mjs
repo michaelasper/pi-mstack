@@ -20,6 +20,18 @@ test('tarball preserves source inventory and discoverable skill names', () => {
   assert.ok(!walk(join(root, 'generated')).some(p => p.includes('benny')));
 });
 
+test('packed statechart property tests use the root fast-check pin and its ESM exports', () => {
+  const scripts = join(artifact.packageRoot, 'generated/skills/statechart/scripts');
+  const pin = dir => JSON.parse(readFileSync(join(dir, 'package.json'))).devDependencies['fast-check'];
+  assert.equal(pin(scripts), pin(artifact.packageRoot));
+  for (const suite of ['lean-attribute', 'lean-render', 'differential']) {
+    const source = readFileSync(join(scripts, 'test', suite + '.test.ts'), 'utf8');
+    assert.match(source, /^import \* as fc from "fast-check";$/m, suite);
+    assert.match(source, /(?:await|return) fc\.assert\(/, suite);
+    if (suite === 'differential') assert.match(source, /fc\.defaultReporter\(\{ includeErrorInReport: true \}\)/);
+  }
+});
+
 test('tarball ships local and grounding agent base templates with embedded worker rules', () => {
   const root = artifact.packageRoot;
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));

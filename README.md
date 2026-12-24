@@ -23,7 +23,7 @@ This is not Cursor cloud agents, Benny automation, Bugbot, or a substitute for r
 Requires **Node.js 22.19 or later** and **Pi 1.11.0**. Install from npm through Pi’s package manager:
 
 ```sh
-pi install npm:@trevonistrevon/pi-loop@0.8.8
+pi install npm:@trevonistrevon/pi-loop@0.8.9
 pi install npm:pi-subagents@0.91.0
 pi install npm:pi-mstack
 ```
@@ -109,7 +109,7 @@ Open a pull request for changes. Edit `port/`, `tools/`, or `extensions/`, not t
 
 ## Licence and attribution
 
-[MIT](LICENSE). The original Cursor pstack attribution and 643 source records come from commit `48669ee2546d78385e7ef9373fa389050f03b910`. The manifest records literal-byte hashes and Git modes; npm packaging requires one documented storage-name exception for `.gitignore`.
+[MIT](LICENSE). The original Cursor pstack attribution and 643 source records come from commit `3f7f415a493a0d5d42c8a178469f0146e8e7f6a1`. The manifest records literal-byte hashes and Git modes; npm packaging requires one documented storage-name exception for `.gitignore`.
 
 [npm-badge]: https://img.shields.io/npm/v/pi-mstack
 [npm-url]: https://www.npmjs.com/package/pi-mstack
