@@ -50,6 +50,23 @@ test('local Git proposals account for add/remove/hash/mode drift and repair inte
   assert.equal(fromGit.records.find(r => r.sourcePath === 'LICENSE').sha256, readJSON(join(root, 'upstream/manifest.json')).records.find(r => r.sourcePath === 'LICENSE').sha256);
 });
 
+test('accept retains unverified recovery backups', t => {
+  const root = workspace(t), repo = join(root, 'repo'); mkdirSync(repo);
+  exportSource(root, join(repo, 'pstack')); git(repo, 'init', '-q');
+  const commit = revision(repo), proposal = propose(root, { repo, commit });
+  const reviewed = readJSON(join(proposal, 'review.json')).reviewDigest;
+  const backup = join(root, '.mstack-source-backup');
+  cpSync(join(root, 'upstream'), backup, { recursive: true });
+  assert.throws(() => accept(root, { proposal, reviewed }), /Unverified source backup/);
+  assert.ok(readJSON(join(backup, 'manifest.json')));
+
+  writeFileSync(join(root, '.mstack-pending'), json({ reviewed }));
+  writeFileSync(join(backup, 'unowned.txt'), 'retain');
+  assert.throws(() => accept(root, { proposal, reviewed }), /Unverified source backup/);
+  assert.equal(readFileSync(join(backup, 'unowned.txt'), 'utf8'), 'retain');
+  assert.deepEqual(readJSON(join(root, '.mstack-pending')), { reviewed });
+});
+
 test('Git symlinks and unknown kinds fail closed', t => {
   const root = workspace(t), repo = join(root, 'repo'); mkdirSync(repo);
   git(repo, 'init', '-q'); mkdirSync(join(repo, 'pstack'));

@@ -181,6 +181,19 @@ export function accept(root, { proposal, reviewed, interruptAt }) {
     validateSnapshot(join(proposal, 'pstack'), manifest);
     const policy = readJSON(join(root, 'port/policy.json'));
     for (const r of manifest.records) if (json(r.disposition) !== json(disposition(r.sourcePath, policy))) throw Error(`Disposition differs from reviewed policy: ${r.sourcePath}`);
+    const backup = join(root, '.mstack-source-backup');
+    const backupStat = lstatSync(backup, { throwIfNoEntry: false });
+    if (backupStat) {
+      const pendingPath = join(root, '.mstack-pending');
+      const pending = existsSync(pendingPath) ? readJSON(pendingPath) : undefined;
+      if (pending?.reviewed !== reviewed || !backupStat.isDirectory()) throw Error('Unverified source backup; inspect the interrupted acceptance before retrying');
+      try {
+        if (readdirSync(backup).sort().join(',') !== 'acceptance.json,manifest.json,pstack') throw Error('Unknown backup entries');
+        const previous = readJSON(join(backup, 'manifest.json'));
+        validateSnapshot(join(backup, 'pstack'), previous);
+        validateAcceptance(readJSON(join(backup, 'acceptance.json')), previous);
+      } catch { throw Error('Unverified source backup; inspect the interrupted acceptance before retrying'); }
+    }
     render(root, join(proposal, 'pstack'), manifest);
     const stage = mkdtempSync(join(root, '.mstack-source-'));
     for (const r of manifest.records) put(join(stage, 'pstack'), storagePath(r), readFileSync(join(proposal, 'pstack', storagePath(r))), r.gitMode);
@@ -188,9 +201,8 @@ export function accept(root, { proposal, reviewed, interruptAt }) {
     put(stage, 'acceptance.json', json({ schema: 2, reviewDigest: reviewed, inputs: adaptationInputs(root) }));
     writeFileSync(join(root, '.mstack-pending'), json({ reviewed }));
     if (interruptAt === 'journal') throw Error('Injected interruption after journal');
-    const backup = join(root, '.mstack-source-backup');
     if (existsSync(join(root, 'upstream'))) {
-      if (existsSync(backup)) rmSync(backup, { recursive: true });
+      if (backupStat) rmSync(backup, { recursive: true });
       renameSync(join(root, 'upstream'), backup);
     }
     if (interruptAt === 'rename') throw Error('Injected interruption after rename');
