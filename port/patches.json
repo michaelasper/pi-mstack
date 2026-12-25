@@ -198,9 +198,34 @@
     "sourceHash": "ad19d0bc6764287ec08c2521701974e7dac941f72e4d0fe81a24f4614494586f",
     "template": "bot-gap.md"
   },
+  "skills/show-me-your-work/scripts/log.sh": {
+    "sourceHash": "a65a4bc5fb7cdeadbdb7b7ff1ca4682f4d9c42420942b2977cd17b46c4ac338e",
+    "edits": [
+      {
+        "old": "clean() {\n\tlocal v\n\tv=$(printf '%s' \"$1\" | tr '\\t\\n\\r' '   ')\n\tcase \"$v\" in\n\t\t=*|+*|-*|@*) printf \"'%s\" \"$v\" ;;\n\t\t*) printf '%s' \"$v\" ;;\n\tesac\n}",
+        "new": "clean() {\n\tlocal v check\n\tv=$(printf '%s' \"$1\" | tr '\\t\\n\\r' '   ')\n\tcheck=\"${v#\"${v%%[![:space:]]*}\"}\"\n\tcase \"$check\" in\n\t\t=*|+*|-*|@*) printf \"'%s\" \"$v\" ;;\n\t\t*) printf '%s' \"$v\" ;;\n\tesac\n}"
+      }
+    ]
+  },
   "skills/poteto-mode/scripts/worktree-audit.sh": {
     "sourceHash": "06be04b38346ded24ce761d373726f98cd9b9737f20ec98214e88b5f08f521b8",
     "edits": [
+      {
+        "old": "# The base drives the merge check. The fetch is best-effort (stale is fine for\n# a first pass) and runs before the check, since -b may name a branch not\n# fetched yet. The explicit refspec creates it even in a single-branch clone.\ncase \"$base\" in\norigin/*) git fetch origin \"+refs/heads/${base#origin/}:refs/remotes/$base\" --quiet 2>/dev/null \\\n\t|| echo \"warn: could not fetch $base; merged column may be stale\" >&2 ;;\nesac\n",
+        "new": "# Use only local refs. Fetching here would mutate remote-tracking refs.\ncase \"$base\" in\norigin/*) echo \"warn: MERGED uses the local $base ref; it may be stale\" >&2 ;;\nesac\n"
+      },
+      {
+        "old": "main_wt=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')",
+        "new": "main_wt=$(git worktree list --porcelain | sed -n 's/^worktree //p' | head -1)"
+      },
+      {
+        "old": "git worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r wt; do",
+        "new": "git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do"
+      },
+      {
+        "old": "\t\tf=$(rg -l -e \"${wt}/\" -e \"${wt}\\\"\" \"$transcripts\" 2>/dev/null \\\n\t\t\t| xargs stat \"${stat_fmt[@]}\" 2>/dev/null | sort -rn | head -1)",
+        "new": "\t\tf=$(find \"$transcripts\" -type f -name '*.jsonl' -print0 2>/dev/null \\\n\t\t\t| while IFS= read -r -d '' file; do if grep -Fq -e \"${wt}/\" -e \"${wt}\\\"\" \"$file\" 2>/dev/null; then stat \"${stat_fmt[@]}\" \"$file\" 2>/dev/null; fi; done \\\n\t\t\t| sort -rn | head -1)"
+      },
       {
         "old": "# Transcripts dir: ~/.cursor/projects/<slugified-repo-path>/agent-transcripts.\nslug=$(printf '%s' \"$main_wt\" | sed 's#^/##; s#/#-#g')\ntranscripts=\"$HOME/.cursor/projects/$slug/agent-transcripts\"\n",
         "new": "# Pi history requires an explicit workspace-scoped directory.\ntranscripts=\"${PSTACK_WORKSPACE_SESSIONS:-}\"\nif [ -n \"$transcripts\" ]; then\n\t[ -d \"$transcripts\" ] && [ -f \"$transcripts/.pstack-workspace\" ] && [ \"$(cat \"$transcripts/.pstack-workspace\")\" = \"$main_wt\" ] || { echo \"error: history needs a .pstack-workspace marker matching $main_wt\" >&2; exit 2; }\nfi\n"

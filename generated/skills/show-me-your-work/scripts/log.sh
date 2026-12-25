@@ -30,9 +30,10 @@ ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 # generated text) must not become formula execution when a reviewer
 # opens the file.
 clean() {
-	local v
+	local v check
 	v=$(printf '%s' "$1" | tr '\t\n\r' '   ')
-	case "$v" in
+	check="${v#"${v%%[![:space:]]*}"}"
+	case "$check" in
 		=*|+*|-*|@*) printf "'%s" "$v" ;;
 		*) printf '%s' "$v" ;;
 	esac

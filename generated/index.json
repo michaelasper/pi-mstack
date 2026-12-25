@@ -529,7 +529,7 @@
   },
   {
     "path": "skills/poteto-mode/scripts/worktree-audit.sh",
-    "sha256": "5cbc032f8c2a75568c372e13b6caaa000c4901d461e989db9a84e3eb1607165f",
+    "sha256": "498f4c9d1ca1a4ddede24655788f2458469f3a8f17eabf81d5d9580349614bb8",
     "gitMode": "100755",
     "sourceHash": "06be04b38346ded24ce761d373726f98cd9b9737f20ec98214e88b5f08f521b8",
     "adapterId": "exact:skills/poteto-mode/scripts/worktree-audit.sh"
@@ -760,10 +760,10 @@
   },
   {
     "path": "skills/show-me-your-work/scripts/log.sh",
-    "sha256": "a65a4bc5fb7cdeadbdb7b7ff1ca4682f4d9c42420942b2977cd17b46c4ac338e",
+    "sha256": "ae3633069ede63b1eaf18e31a6b1b656ac9ab2e84698ddae1667a386e4052f97",
     "gitMode": "100755",
     "sourceHash": "a65a4bc5fb7cdeadbdb7b7ff1ca4682f4d9c42420942b2977cd17b46c4ac338e",
-    "adapterId": "copy"
+    "adapterId": "exact:skills/show-me-your-work/scripts/log.sh"
   },
   {
     "path": "skills/show-me-your-work/SKILL.md",
