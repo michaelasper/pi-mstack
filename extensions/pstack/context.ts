@@ -189,14 +189,19 @@ export default function context(pi: ExtensionAPI) {
           const selected = snapshot.roles?.[request.role]?.[request.operation];
           if (!isDeepStrictEqual(selected, environment.roles?.[request.role]?.[request.operation])) return roleRefusal('configuration-changed');
           const call = prepareOperation(snapshot.roles ?? {}, request);
-          if (call.effect === 'write' && pi.getAllTools().find(tool => tool.name === call.target.tool)?.sourceInfo?.path !== 'builtin:mcp') return roleRefusal('unsupported-write-adapter');
+          const target = pi.getAllTools().find(tool => tool.name === call.target.tool);
+          // A configured effect is a claim, not evidence that a native tool is
+          // read-only. Unknown or explicitly mutating targets must not use the
+          // read response path and its shorter deadline.
+          if (call.effect === 'read' && target?.annotations?.readOnlyHint !== true) return roleRefusal('unverified-read-effect');
+          if (call.effect === 'write' && target?.sourceInfo?.path !== 'builtin:mcp') return roleRefusal('unsupported-write-adapter');
           if (sessionId !== ctx.sessionManager.getSessionId()) return roleRefusal('session-changed');
           return await dispatchOperation(call, _id, ctx, [signal, ctx.signal, current.signal]);
         } catch { return roleRefusal('invalid-operation'); }
       }
       const request = parseSourceRequest(params);
       const source = request && snapshot.kind === 'valid' ? snapshot.sources.find(s => s.id === request.source) : undefined;
-      if (!request || !source || Buffer.byteLength(request.query) > 2048) return { content: [{ type: 'text', text: failure() }], details: {}, isError: true };
+      if (!request || !source || environment.kind !== 'valid' || !isDeepStrictEqual(source, environment.sources.find(s => s.id === request.source)) || sessionId !== ctx.sessionManager.getSessionId() || Buffer.byteLength(request.query) > 2048) return { content: [{ type: 'text', text: failure() }], details: {}, isError: true };
       try {
         const text = await retrieve(source, request.query, ctx, [signal, ctx.signal, current.signal]);
         if (current !== lifetime || current.signal.aborted) throw Error('Stale');

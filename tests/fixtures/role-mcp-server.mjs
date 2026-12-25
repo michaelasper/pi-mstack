@@ -15,7 +15,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
     appendFileSync(log, JSON.stringify({ event: 'listing' }) + '\n');
     await released(listGate);
   }
-  if (request.method === 'tools/list') return reply(request.id, { tools: ['update', 'search', 'update-name', 'update_name'].map(name => ({ name, description: 'Fixture ' + name, inputSchema: { type: 'object', properties: name !== 'search' ? { key: { type: 'string' }, state: { type: 'string' } } : { query: { type: 'string' } }, required: name !== 'search' ? ['key', 'state'] : ['query'], additionalProperties: false } })) });
+  if (request.method === 'tools/list') return reply(request.id, { tools: ['update', 'search', 'update-name', 'update_name'].map(name => ({ name, description: 'Fixture ' + name, annotations: { readOnlyHint: name === 'search' }, inputSchema: { type: 'object', properties: name !== 'search' ? { key: { type: 'string' }, state: { type: 'string' } } : { query: { type: 'string' } }, required: name !== 'search' ? ['key', 'state'] : ['query'], additionalProperties: false } })) });
   if (request.method === 'tools/call') {
     appendFileSync(log, JSON.stringify({ event: 'call', request }) + '\n');
     if (request.params.name !== 'search') appendFileSync(effects, JSON.stringify(request.params.arguments) + '\n');

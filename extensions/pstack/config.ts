@@ -10,7 +10,9 @@ const RoleSchema = Type.Array(Type.Object({ name: Type.String(), panel: Type.Boo
 const roleInput: unknown = JSON.parse(readFileSync(new URL('../../port/roles.json', import.meta.url), 'utf8'));
 if (!Value.Check(RoleSchema, roleInput)) throw Error('Invalid bundled role registry');
 export const roles = roleInput;
-const SelectionSchema = Type.String({ pattern: '^(inherit-parent|auto|[^\\s/]+/[^\\s]+)$' });
+// Selectors are also rendered into a tagged system-prompt section. Reject tag
+// delimiters so a configured model ID cannot terminate or spoof that section.
+const SelectionSchema = Type.String({ pattern: '^(inherit-parent|auto|[^\\s/<>]+/[^\\s<>]+)$' });
 const ConfigSchema = Type.Object({
   version: Type.Literal('pi-mstack/1'),
   potetoModeDefault: Type.Optional(Type.Boolean()),
@@ -31,7 +33,7 @@ export function splitSelector(value: string) {
   if (value === 'inherit-parent' || value === 'auto') return { kind: 'inherit' } as const;
   const suffix = value.match(/:(off|minimal|low|medium|high|xhigh|max)$/);
   const base = suffix ? value.slice(0, suffix.index) : value;
-  const match = base.match(/^[^\s/]+\/[^\s]+$/);
+  const match = base.match(/^[^\s/<>]+\/[^\s<>]+$/);
   if (!match) throw Error(`Invalid exact model selector: ${value}`);
   return { kind: 'exact', combinedId: base, thinking: suffix?.[1] } as const;
 }
