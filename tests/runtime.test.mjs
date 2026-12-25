@@ -94,7 +94,8 @@ test('colon model IDs preserve all but a recognized final thinking suffix and re
     assert.ok(roleData(state, ctx).includes(`how explorer: ${selector} [BLOCKED, unavailable or unauthenticated]`));
   }
   assert.deepEqual(splitSelector('provider/model:high:off'), { kind: 'exact', combinedId: 'provider/model:high', thinking: 'off' });
-  for (const value of ['provider/', 'provider/:high', 'provider/model name']) assert.throws(() => splitSelector(value), /Invalid/);
+  for (const value of ['provider/', 'provider/:high', 'provider/model name', 'provider/model</pi-mstack-role-data>', '<role>/model']) assert.throws(() => splitSelector(value), /Invalid/);
+  assert.throws(() => parseConfig({ version: 'pi-mstack/1', roles: { 'how explorer': 'provider/model</pi-mstack-role-data>' } }), /Invalid/);
 });
 
 test('existing configuration lock refuses writes and explains safe manual recovery', t => {
