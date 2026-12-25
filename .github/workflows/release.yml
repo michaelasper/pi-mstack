@@ -52,6 +52,7 @@ jobs:
           cache: npm
       - run: npm install --global npm@12.2.3 --ignore-scripts
       - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=low
       - run: npm run release:check -- --tag "$RELEASE_TAG"
       - run: npm run check
       - run: npm run typecheck

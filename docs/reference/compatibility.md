@@ -14,6 +14,8 @@
 
 The contract suite requires Git, tar, Python 3, and a POSIX terminal. The CI matrix runs on Ubuntu and macOS; consult the commit’s Actions results for pass/fail evidence. Windows and other dependency combinations are unverified.
 
+The root npm override patches `semver` in this repository's installed test tree. npm does not apply a dependency package's overrides to an independently installed Pi host; that host must resolve its own patched dependencies.
+
 ## Port coverage
 
 The manifest accounts for all 643 pinned upstream source records. The generated package exposes 60 top-level skill names, including an explicit unsupported notice for the bot workflow. Five executable source files preserve executable status. Benny automation remains snapshot-only.

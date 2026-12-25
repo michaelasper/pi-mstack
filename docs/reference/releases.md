@@ -4,6 +4,8 @@
 
 `package.json` owns the package version. Root and root-package versions in `package-lock.json` must match. `CHANGELOG.md` requires a matching `## [VERSION]` heading. Tags use exactly `vVERSION`.
 
+CI and release preparation run `npm audit --audit-level=low` after installing the locked dependency tree. This checks the repository install before packing; it does not change dependencies in another application's Pi host installation.
+
 Versions describe the Pi port, not upstream pstack. The upstream commit and adaptation digest are separate identities. Published versions are immutable.
 
 Before 1.0, compatible fixes use patch increments; incompatible changes use minor increments with migration notes. After 1.0, incompatible changes use major increments. Compatible features use minor increments. Automation currently accepts stable `major.minor.patch` only. Prereleases and additional dist-tags require a separate policy.
