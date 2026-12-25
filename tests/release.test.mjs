@@ -144,6 +144,10 @@ test('release workflow retains explicit publication and artifact verification ga
   assert.ok(text.includes('node scripts/release.mjs published --tag "$RELEASE_TAG"'));
   assert.equal([...text.matchAll(/npm publish "\.\/dist\//g)].length, 2);
   assert.doesNotMatch(text, /pull_request_target|NODE_AUTH_TOKEN:|NPM_TOKEN/);
+  for (const workflow of ['ci.yml', 'release.yml']) {
+    const yaml = readFileSync(join('.github/workflows', workflow), 'utf8');
+    assert.match(yaml, /- run: npm ci --ignore-scripts\n\s+- run: npm audit --audit-level=low/);
+  }
   for (const workflow of ['ci.yml', 'release.yml', 'statechart.yml']) {
     const yaml = readFileSync(join('.github/workflows', workflow), 'utf8');
     for (const match of yaml.matchAll(/uses: ([^\s]+)/g)) assert.match(match[1], /^actions\/[\w-]+@[0-9a-f]{40}$/);
