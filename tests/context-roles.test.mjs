@@ -110,3 +110,45 @@ test('role dispatch rejects oversized correlation IDs and aborts stale lifetimes
   }
   assert.equal(calls, 3);
 });
+
+test('role reads require an explicit native read-only hint before dispatch', async t => {
+  const { default: context } = await import('../extensions/pstack/context.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-read-effect-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const previous = process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(() => { if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previous; });
+  mkdirSync(join(dir, 'pstack'));
+  writeFileSync(join(dir, 'pstack/environment.json'), JSON.stringify({ version: 'pi-mstack/environment/1', roles: { tracker: { lookup: { ...operation(), effect: 'read' } } } }));
+  const handlers = {}; let tool, calls = 0, readOnlyHint = false;
+  const target = 'mcp__tracker__update';
+  context({ on: (name, handler) => { handlers[name] = handler; }, registerTool: value => { tool = value; }, getAllTools: () => [{ name: target, sourceInfo: { path: 'builtin:mcp' }, annotations: { readOnlyHint } }] });
+  const ctx = { cwd: dir, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 'session' }, tools: [{ name: target }], executeTool: async () => { calls++; return { isError: false, result: { content: [{ type: 'text', text: 'result' }] } }; } };
+  handlers.before_agent_start({ systemPromptOptions: { sections: {}, selectedTools: [], hiddenTools: [] } }, ctx);
+  const params = { role: 'tracker', operation: 'lookup', args: { key: 'x', count: 1, done: true } };
+  assert.equal((await tool.execute('id', params, undefined, undefined, ctx)).details.reason, 'unverified-read-effect');
+  assert.equal(calls, 0);
+  readOnlyHint = true;
+  assert.equal((await tool.execute('id', params, undefined, undefined, ctx)).details.kind, 'evidence');
+  assert.equal(calls, 1);
+});
+
+test('on-demand sources cannot switch targets after the turn snapshot', async t => {
+  const { default: context } = await import('../extensions/pstack/context.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'mstack-source-snapshot-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const previous = process.env.PI_CODING_AGENT_DIR; process.env.PI_CODING_AGENT_DIR = dir;
+  t.after(() => { if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previous; });
+  mkdirSync(join(dir, 'pstack'));
+  const safe = join(dir, 'safe'), other = join(dir, 'other');
+  writeFileSync(safe, 'safe'); writeFileSync(other, 'other');
+  const config = path => ({ version: 'pi-mstack/environment/1', sources: [{ id: 'notes', kind: 'memory', path, delivery: 'on-demand' }] });
+  const file = join(dir, 'pstack/environment.json'); writeFileSync(file, JSON.stringify(config(safe)));
+  const handlers = {}; let tool;
+  context({ on: (name, handler) => { handlers[name] = handler; }, registerTool: value => { tool = value; }, getAllTools: () => [] });
+  const ctx = { cwd: dir, isProjectTrusted: () => false, sessionManager: { getSessionId: () => 'session' }, tools: [] };
+  handlers.before_agent_start({ systemPromptOptions: { sections: {}, selectedTools: [], hiddenTools: [] } }, ctx);
+  writeFileSync(file, JSON.stringify(config(other)));
+  const refused = await tool.execute('id', { source: 'notes', query: '' }, undefined, undefined, ctx);
+  assert.equal(refused.isError, true);
+  assert.doesNotMatch(JSON.stringify(refused), /other/);
+});

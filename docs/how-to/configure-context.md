@@ -88,7 +88,7 @@ Do not put grants in the checkout. Do not use a parent directory or a glob to au
 ## Configure a role operation
 
 1. Add a role operation to `pstack/environment.json` using the [context role schema](../reference/environment.md#context-roles). Map scalar inputs to the native tool's arguments with whole-value `$arg` leaves.
-2. Configure the server through Pi's native MCP settings. For writes, use the built-in MCP adapter.
+2. Configure the server through Pi's native MCP settings. Read role operations need a target that declares `readOnlyHint: true`; for writes, use the built-in MCP adapter.
 3. Select `pstack_context` and the exact target through native tool configuration. Do not treat a role label or template as a permission grant.
 4. Run `/pstack doctor` to inspect the passive availability snapshot. Confirm the exact native target, including any collision suffix.
 5. Call `pstack_context` with `role`, `operation`, and `args`. Use `{source, query}` only for legacy sources.
