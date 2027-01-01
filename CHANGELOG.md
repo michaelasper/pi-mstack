@@ -11,6 +11,10 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 - Use `/skill:agentize-codebase audit` to trial strict language-specific checks without changing the project, or `enforce` to install tested checks, document rules and refactor.
 - Compare a local Cursor Plugins commit with the pinned pstack tree using `npm run upstream:status`. Unrelated changes no longer require preparing a proposal to check for updates.
 
+### Changed
+
+- Test against Pi SDK 1.12.0 while retaining the Pi 1.11.0 minimum (#75, #76).
+
 ### Fixed
 
 - Verify importer recovery backups before replacement.

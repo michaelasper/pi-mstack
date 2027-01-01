@@ -205,9 +205,17 @@ function versionContract(pkg) {
   };
   expected.typebox = minimum('typebox');
   expected['@earendil-works/pi-agent-core'] = expected['@earendil-works/pi-coding-agent'];
-  for (const name of ['@earendil-works/pi-agent-core', '@earendil-works/pi-coding-agent', '@earendil-works/pi-ai']) {
-    const value = minimum(name);
-    if (value && expected[name] && value !== expected[name]) errors.push({ field: 'peerDependencies', name, reason: `must track the pinned ${expected[name]} development dependency, found ^${value}` });
+  const sdk = expected['@earendil-works/pi-coding-agent'];
+  expected.host = minimum('@earendil-works/pi-coding-agent');
+  if (expected['@earendil-works/pi-ai'] !== sdk) errors.push({ field: 'devDependencies', name: '@earendil-works/pi-ai', reason: 'must match the pinned Pi SDK' });
+  for (const name of ['@earendil-works/pi-agent-core', '@earendil-works/pi-ai']) {
+    if (minimum(name) !== expected.host) errors.push({ field: 'peerDependencies', name, reason: 'must match the Pi host minimum' });
+  }
+  if (expected.host && typeof sdk === 'string' && sdk !== expected.host) {
+    const major = expected.host.split('.')[0];
+    if (major === '0' || !sdk.startsWith(major + '.') || sdk.localeCompare(expected.host, 'en', { numeric: true }) < 0) {
+      errors.push({ field: 'devDependencies', name: '@earendil-works/pi-coding-agent', reason: 'must be compatible with the Pi host minimum' });
+    }
   }
   const engine = typeof pkg.engines?.node === 'string' ? engineMinimum.exec(pkg.engines.node) : null;
   if (!engine) errors.push({ field: 'engines', name: 'node', reason: `must be a minimum such as >=22.19.0, found ${JSON.stringify(pkg.engines?.node)}` });
@@ -217,14 +225,14 @@ function versionContract(pkg) {
 function guidanceAnchors(expected) {
   const loop = `npm:@trevonistrevon/pi-loop@${expected['@trevonistrevon/pi-loop']}`;
   const subagents = `npm:pi-subagents@${expected['pi-subagents']}`;
-  const host = expected['@earendil-works/pi-coding-agent'];
+  const host = expected.host;
   const node = expected.node.split('.').slice(0, 2).join('.');
   return [
     { path: 'README.md', text: [`pi install ${loop}`, `pi install ${subagents}`, `**Node.js ${node} or later**`, `**Pi ${host}**`] },
     { path: 'docs/how-to/install.md', text: [`pi install ${loop}`, `pi install ${subagents}`, `Node.js ${node} or later, and Pi ${host}`] },
     { path: 'docs/tutorials/first-session.md', text: [`pi install ${loop}`, `pi install ${subagents}`, `Node.js ${node} or later, and Pi ${host}`] },
     { path: 'generated/skills/poteto-help/SKILL.md', text: [`1. Install \`${loop}\`, \`${subagents}\`, and this local package with three explicit \`pi install\` commands.`] },
-    { path: 'docs/reference/compatibility.md', text: [`Minimum ${expected.node}.`, `Minimum and pinned SDK ${host}`, `\`@trevonistrevon/pi-loop\` ${expected['@trevonistrevon/pi-loop']}`, `\`pi-subagents\` ${expected['pi-subagents']}`] },
+    { path: 'docs/reference/compatibility.md', text: [`Minimum ${expected.node}.`, `Minimum ${host}; pinned SDK ${expected['@earendil-works/pi-coding-agent']}`, `\`@trevonistrevon/pi-loop\` ${expected['@trevonistrevon/pi-loop']}`, `\`pi-subagents\` ${expected['pi-subagents']}`] },
     { path: 'docs/reference/grounding.md', text: [`depends on exactly \`pi-subagents\` ${expected['pi-subagents']}`, `Pi ${host}`] },
     { path: 'docs/reference/local-agents.md', text: [`Native pi-subagents ${expected['pi-subagents']}`] },
   ];
@@ -236,7 +244,7 @@ function versionTokens(expected) {
     { label: 'pi-loop', pattern: /@trevonistrevon\/pi-loop` (\d+\.\d+\.\d+)/g, version: expected['@trevonistrevon/pi-loop'] },
     { label: 'pi-subagents', pattern: /pi-subagents@(\d+\.\d+\.\d+)/g, version: expected['pi-subagents'] },
     { label: 'pi-subagents', pattern: /pi-subagents`? (\d+\.\d+\.\d+)/g, version: expected['pi-subagents'] },
-    { label: 'Pi SDK', pattern: /\bPi (\d+\.\d+\.\d+)/g, version: expected['@earendil-works/pi-coding-agent'] },
+    { label: 'Pi host', pattern: /\bPi (\d+\.\d+\.\d+)/g, version: expected.host },
   ];
 }
 
