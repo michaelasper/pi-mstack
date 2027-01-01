@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { parseSkillBlock, stripFrontmatter } from '@earendil-works/pi-coding-agent';
 import { packed, isolated, captures, rpc } from './helpers.mjs';
 import { cli } from '../scripts/pi-cli.mjs';
 import { validateSnapshot, walk, sha } from '../tools/importer.mjs';
@@ -206,11 +207,16 @@ test('real RPC packed mode, roles while off, busy refusal and retry, resume and 
   await client.send('new_session');
   const commands = (await client.send('get_commands')).commands;
   assert.equal(commands.filter(c => c.source === 'skill').length, 61);
-  await client.turn('/skill:agentize-codebase audit only');
-  const invocation = JSON.stringify(captures(iso.env).at(-1).messages);
-  assert.match(invocation, /# Agentize a codebase/);
-  assert.match(invocation, /audit only/);
-  await client.send('new_session');
+  const guide = stripFrontmatter(readFileSync(new URL('../skills/agentize-codebase/SKILL.md', import.meta.url), 'utf8')).trim();
+  for (const request of ['audit only', 'enforce for Python']) {
+    await client.turn(`/skill:agentize-codebase ${request}`);
+    const message = captures(iso.env).at(-1).messages.findLast(m => m.role === 'user');
+    const invocation = parseSkillBlock(message.content[0].text);
+    assert.equal(invocation.name, 'agentize-codebase');
+    assert.ok(invocation.content.includes(guide), 'Pi must load the complete agentize guide');
+    assert.equal(invocation.userMessage, request);
+    await client.send('new_session');
+  }
   assert.equal((await client.send('prompt', { message: '/poteto-mode' })).disposition, 'handled');
   await client.send('prompt', { message: '/poteto-mode' });
   assert.equal((await client.send('get_entries')).entries.filter(e => e.customType === 'pi-mstack/mode').length, 1);

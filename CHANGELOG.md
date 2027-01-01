@@ -4,6 +4,13 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.2.1] - 2027-01-01
+
+### Fixed
+
+- `/skill:agentize-codebase` now turns recurring failures into rules that hold across implementations. It separates trial results from cleanup and checks whether each input affects the outcome.
+- The skill now distinguishes planned checks from rules that CI enforces. It asks agents to verify actual coverage and test how independent changes work together (#78).
+
 ## [2.2.0] - 2027-01-01
 
 ### Added
