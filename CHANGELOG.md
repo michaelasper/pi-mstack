@@ -4,6 +4,13 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.2.1] - 2027-01-01
+
+### Fixed
+
+- `/skill:agentize-codebase` now separates trial results from cleanup failures and checks for calendar, timeout and shared fixture errors.
+- The skill now requires evidence that each required test ran on the right platform. It checks for drift across guide pages and custom checks, and tests how parallel changes interact (#78).
+
 ## [2.2.0] - 2027-01-01
 
 ### Added
