@@ -205,7 +205,12 @@ test('real RPC packed mode, roles while off, busy refusal and retry, resume and 
   assert.ok(captures(iso.env).some(c => JSON.stringify(c.messages).includes('RPC_PROTOTYPE')));
   await client.send('new_session');
   const commands = (await client.send('get_commands')).commands;
-  assert.equal(commands.filter(c => c.source === 'skill').length, 60);
+  assert.equal(commands.filter(c => c.source === 'skill').length, 61);
+  await client.turn('/skill:agentize-codebase audit only');
+  const invocation = JSON.stringify(captures(iso.env).at(-1).messages);
+  assert.match(invocation, /# Agentize a codebase/);
+  assert.match(invocation, /audit only/);
+  await client.send('new_session');
   assert.equal((await client.send('prompt', { message: '/poteto-mode' })).disposition, 'handled');
   await client.send('prompt', { message: '/poteto-mode' });
   assert.equal((await client.send('get_entries')).entries.filter(e => e.customType === 'pi-mstack/mode').length, 1);

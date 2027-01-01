@@ -16,7 +16,7 @@ function guidance(v) {
     'README.md': `# pi-mstack\n\nRequires **Node.js ${node} or later** and **Pi ${v.host}**.\n\n\`\`\`sh\npi install ${loop}\npi install ${subagents}\npi install npm:pi-mstack\n\`\`\`\n`,
     'docs/how-to/install.md': `# Install\n\nPrerequisites are npm, Node.js ${node} or later, and Pi ${v.host}.\n\n\`\`\`sh\npi install ${loop}\npi install ${subagents}\n\`\`\`\n`,
     'docs/tutorials/first-session.md': `# First session\n\nUse a POSIX shell with npm, Node.js ${node} or later, and Pi ${v.host} already installed.\n\n\`\`\`sh\npi install ${loop}\npi install ${subagents}\n\`\`\`\n`,
-    'docs/reference/compatibility.md': `# Compatibility\n\n| Component | Contract |\n| --- | --- |\n| Node.js | Minimum ${v.node}. |\n| Pi | Minimum and pinned SDK ${v.host}. |\n| pi-loop | Tested with \`@trevonistrevon/pi-loop\` ${v.loop}. |\n| pi-subagents | Tested with \`pi-subagents\` ${v.subagents}. |\n`,
+    'docs/reference/compatibility.md': `# Compatibility\n\n| Component | Contract |\n| --- | --- |\n| Node.js | Minimum ${v.node}. |\n| Pi | Minimum ${v.host}; pinned SDK ${v.host}. |\n| pi-loop | Tested with \`@trevonistrevon/pi-loop\` ${v.loop}. |\n| pi-subagents | Tested with \`pi-subagents\` ${v.subagents}. |\n`,
     'docs/reference/grounding.md': `# Grounding\n\nThe npm package depends on exactly \`pi-subagents\` ${v.subagents}. The supported tested route is Pi ${v.host}.\n`,
     'docs/reference/local-agents.md': `# Local agents\n\nNative pi-subagents ${v.subagents} adds the supervisory tool.\n`,
     'generated/skills/poteto-help/SKILL.md': `# Help\n\n1. Install \`${loop}\`, \`${subagents}\`, and this local package with three explicit \`pi install\` commands.\n`,
@@ -299,6 +299,26 @@ test('the lockfile baseline must mirror the manifest', async t => {
   const findings = drift(await checkRepository(dir));
   assert.ok(findings.some(finding => finding.path === 'package-lock.json' && finding.message.includes('devDependencies.@trevonistrevon/pi-loop')));
   assert.ok(findings.some(finding => finding.message.includes('Locked pi-subagents is "0.86.0"')));
+});
+
+test('Pi development pins can advance together within the supported host range', async t => {
+  for (const sdk of ['1.12.0', '1.6.0', '2.0.0']) {
+    const files = base();
+    const pkg = manifest(versions);
+    const locked = lock(versions);
+    for (const name of ['@earendil-works/pi-ai', '@earendil-works/pi-coding-agent']) {
+      pkg.devDependencies[name] = locked.packages[''].devDependencies[name] = sdk;
+    }
+    for (const name of Object.keys(pkg.peerDependencies)) {
+      if (name.startsWith('@earendil-works/')) locked.packages['node_modules/' + name].version = sdk;
+    }
+    files['package.json'] = JSON.stringify(pkg);
+    files['package-lock.json'] = JSON.stringify(locked);
+    files['docs/reference/compatibility.md'] = files['docs/reference/compatibility.md'].replace('pinned SDK ' + versions.host, 'pinned SDK ' + sdk);
+    const findings = drift(await checkRepository(fixture(t, files)));
+    if (sdk === '1.12.0') assert.deepEqual(findings, []);
+    else assert.ok(findings.some(f => f.message.includes('compatible with the Pi host minimum')));
+  }
 });
 
 test('unsupported manifest version forms fail with a diagnostic', async t => {

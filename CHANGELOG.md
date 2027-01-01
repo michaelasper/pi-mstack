@@ -4,6 +4,24 @@ Versions use [Semantic Versioning](https://semver.org/). A heading records prepa
 
 ## [Unreleased]
 
+## [2.2.0] - 2027-01-01
+
+### Added
+
+- Use `/skill:agentize-codebase audit` to trial strict language-specific checks without changing the project, or `enforce` to install tested checks, document rules and refactor.
+- Compare a local Cursor Plugins commit with the pinned pstack tree using `npm run upstream:status`. Unrelated changes no longer require preparing a proposal to check for updates.
+
+### Changed
+
+- Test against Pi SDK 1.12.0 while retaining the Pi 1.11.0 minimum (#75, #76).
+
+### Fixed
+
+- Verify importer recovery backups before replacement.
+- Validate context read effects and pin source snapshots.
+- Keep helper audits read-only and escape spreadsheet cells.
+- Update the repository’s locked Pi tooling dependencies to use patched glob matching packages.
+
 ## [2.1.1] - 2026-12-24
 
 ### Fixed

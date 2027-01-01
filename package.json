@@ -1,6 +1,6 @@
 {
   "name": "pi-mstack",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -29,6 +29,7 @@
   "files": [
     "extensions/",
     "generated/",
+    "skills/",
     "upstream/",
     "port/",
     "tools/",
@@ -45,7 +46,8 @@
       "./extensions/pstack/context.ts"
     ],
     "skills": [
-      "./generated/skills"
+      "./generated/skills",
+      "./skills"
     ],
     "prompts": [
       "./extensions/pstack/prompts"
@@ -61,6 +63,7 @@
     "guardrails": "node scripts/guardrails.mjs",
     "check": "node scripts/guardrails.mjs && node tools/upstream.mjs check",
     "generate": "node tools/upstream.mjs generate",
+    "upstream:status": "node scripts/upstream-status.mjs",
     "upstream:propose": "node tools/upstream.mjs propose",
     "upstream:accept": "node tools/upstream.mjs accept",
     "upstream:repair": "node tools/upstream.mjs repair",
@@ -80,8 +83,8 @@
     "typebox": "^1.4.12"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "1.11.0",
-    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "@trevonistrevon/pi-loop": "0.8.9",
     "@types/node": "26.6.12",
     "fast-check": "5.0.1",
@@ -89,6 +92,7 @@
   },
   "overrides": {
     "@earendil-works/pi-coding-agent": {
+      "minimatch": "11.0.33",
       "semver": "7.8.6"
     }
   },

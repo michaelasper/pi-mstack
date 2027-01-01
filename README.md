@@ -11,6 +11,7 @@
 If you use Cursor pstack’s review and implementation workflows but work in Pi, this package brings those playbooks into your existing environment. Use a skill for one task, or enable Poteto Mode to keep the playbook active for a session branch.
 
 - Access 60 upstream skill names, including an explicit unsupported notice for the bot workflow.
+- Run the Pi-native [`/skill:agentize-codebase`](skills/agentize-codebase/SKILL.md) to research strict language rules. Choose `audit` to try linters and measure violations without editing the project, or `enforce` to install tested checks, document the rules and refactor.
 - Keep mode branch-local, send multiline tasks, and save your preferred default.
 - Choose exact authenticated models and ordered review panels instead of Cursor model aliases.
 - Diagnose missing capabilities and blocked model choices before relying on them.

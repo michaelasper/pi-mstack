@@ -19,6 +19,37 @@ function revision(repo) {
   return git(repo, 'commit-tree', git(repo, 'write-tree'), '-m', 'isolated importer fixture');
 }
 
+test('upstream status ignores unrelated commits and detects mode-only changes without staging', t => {
+  const root = mkdtempSync(join(tmpdir(), 'mstack-status-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = join(root, 'repo');
+  mkdirSync(join(repo, 'pstack'), { recursive: true });
+  git(repo, 'init', '-q');
+  writeFileSync(join(repo, 'pstack/example'), 'example');
+  const pinned = revision(repo);
+  mkdirSync(join(root, 'upstream'));
+  writeFileSync(join(root, 'upstream/manifest.json'), json({ fullCommit: pinned, subtree: 'pstack' }));
+  const status = commit => spawnSync(process.execPath, [
+    join(import.meta.dirname, '../scripts/upstream-status.mjs'), '--repo', repo, '--commit', commit,
+  ], { cwd: root, encoding: 'utf8' });
+
+  writeFileSync(join(repo, 'unrelated'), 'other');
+  const same = status(revision(repo));
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /pstack\/ unchanged/);
+  git(repo, 'update-index', '--chmod=+x', 'pstack/example');
+  const changed = status(git(repo, 'commit-tree', git(repo, 'write-tree'), '-m', 'mode change'));
+  assert.equal(changed.status, 0, changed.stderr);
+  assert.match(changed.stdout, /pstack\/ changed/);
+  assert.match(status('HEAD').stderr, /Full commit SHA required/);
+  assert.match(status(git(repo, 'write-tree')).stderr, /Not a commit/);
+  rmSync(join(repo, 'pstack'), { recursive: true });
+  const missing = status(revision(repo));
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Missing pstack\/ tree/);
+  assert.deepEqual(readdirSync(root).sort(), ['repo', 'upstream']);
+});
+
 test('local Git proposals account for add/remove/hash/mode drift and repair interrupted acceptance', { timeout: 30000 }, t => {
   const root = workspace(t), repo = join(root, 'repo'); mkdirSync(repo);
   exportSource(root, join(repo, 'pstack'));
