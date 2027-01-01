@@ -1,6 +1,6 @@
 {
   "name": "pi-mstack",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -92,6 +92,7 @@
   },
   "overrides": {
     "@earendil-works/pi-coding-agent": {
+      "minimatch": "11.0.33",
       "semver": "7.8.6"
     }
   },
