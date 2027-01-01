@@ -29,6 +29,7 @@
   "files": [
     "extensions/",
     "generated/",
+    "skills/",
     "upstream/",
     "port/",
     "tools/",
@@ -45,7 +46,8 @@
       "./extensions/pstack/context.ts"
     ],
     "skills": [
-      "./generated/skills"
+      "./generated/skills",
+      "./skills"
     ],
     "prompts": [
       "./extensions/pstack/prompts"
@@ -61,6 +63,7 @@
     "guardrails": "node scripts/guardrails.mjs",
     "check": "node scripts/guardrails.mjs && node tools/upstream.mjs check",
     "generate": "node tools/upstream.mjs generate",
+    "upstream:status": "node scripts/upstream-status.mjs",
     "upstream:propose": "node tools/upstream.mjs propose",
     "upstream:accept": "node tools/upstream.mjs accept",
     "upstream:repair": "node tools/upstream.mjs repair",

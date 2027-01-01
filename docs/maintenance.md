@@ -5,6 +5,14 @@ This guide covers an explicit upstream update or adaptation change. Do not edit 
 ## Review and accept an update
 
 1. Obtain a local Git repository containing the candidate full commit. Fetching is a separate operator action. Proposal, generation, and extension load never fetch or run upstream scripts.
+   To skip unrelated repository changes, compare the pinned and candidate Git trees first. Both commits must be available locally.
+
+   ```sh
+   npm run upstream:status -- --repo /path/to/cursor-plugins --commit FULL_40_CHARACTER_SHA
+   ```
+
+   This read-only check compares paths, file contents and modes under `pstack/` without checking out either revision. An unchanged tree needs no source update. For adaptation-only changes, continue with the pinned commit.
+
 2. Edit the required mappings, exact patches, templates, or policy under `port/`. An exact patch names the original source hash and must match its paragraph exactly once.
 3. Stage a proposal from Git objects.
 

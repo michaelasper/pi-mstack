@@ -18,7 +18,9 @@ test('real SDK loads packed resources and restores mode on tree navigation and r
   const loader = new DefaultResourceLoader({ cwd: dir, agentDir: iso.agentDir, settingsManager, noContextFiles: true, noThemes: true, noPromptTemplates: true, additionalExtensionPaths: [join(artifact.packageRoot, 'tests/fixtures/provider.ts'), join(artifact.packageRoot, 'tests/fixtures/prototype.ts')] });
   await loader.reload();
   assert.deepEqual(loader.getExtensions().errors, []);
-  assert.equal(loader.getSkills().skills.length, 60);
+  const skills = loader.getSkills().skills;
+  assert.equal(skills.length, 61);
+  assert.equal(skills.filter(skill => skill.name === 'agentize-codebase').length, 1);
   const manager = SessionManager.create(dir, join(iso.agentDir, 'sessions'));
   const { session } = await createAgentSession({ cwd: dir, agentDir: iso.agentDir, resourceLoader: loader, modelRuntime, settingsManager, sessionManager: manager });
   t.after(() => session.dispose());
