@@ -58,6 +58,45 @@ Field mode masks three standalone words in **both** guides before invocation: `t
 
 Each model has 180 seconds per project. Missing evidence and timeouts count as unsuccessful attempts, not necessarily incorrect reasoning. The summary lists errors separately and leaves time and token totals blank for incomplete rounds. A complete round with ordinary wrong answers still has totals. Token usage includes repeated context and is not a dollar amount.
 
+## Run bounded skill research
+
+Use [pi-autoresearch](https://github.com/davebcn87/pi-autoresearch) in a **disposable clone**. Its experiment tool commits a winning tree and reverts unsuccessful attempts. Never use a checkout with work you need to keep. This recipe uses version 2.4.0 for one Pi session. It does not install an extension globally.
+
+```sh
+scratch=$(mktemp -d)
+git clone --no-local "$(git rev-parse --show-toplevel)" "$scratch/work"
+cd "$scratch/work"
+git remote remove origin
+git switch -c autoresearch/agentize
+npm ci --ignore-scripts
+cp -R lab/agentize/autoresearch .auto
+pi -e npm:pi-autoresearch@2.4.0
+```
+
+In that Pi session, enter:
+
+```text
+/autoresearch Follow .auto/prompt.md. Establish the baseline before editing. Stop after the bounded campaign.
+```
+
+Use an authorized provider. The default campaign calls `openai-codex/gpt-6.3-astra:xhigh` three times per measurement, with a 360-second limit per call. The cap is four experiments including the baseline. This is at most 12 measured runs, plus the agent driving Pi. Provider charges apply. Use `/autoresearch pause` to stop early. Resume from the same directory with `pi -e npm:pi-autoresearch@2.4.0 -c` and `/autoresearch resume`. Keep the clone and its session until review. Inspect `.auto/log.jsonl` and the per-attempt guide, plan and traces in `.auto/runs/`.
+
+### What qualifies as a win
+
+Minimize the UTF-8 byte count of the entire guide. This is a deterministic measure of text size, **not** model cost. The agent under observation gets a written contract, an imperfect implementation and one accepted example. It can write up to 12 data rows in total. The task never lists the faults to find. As in field mode, the runner masks three cue words in the guide. The grader executes only trusted code against the submitted data.
+
+Count a distinct fault when the model correctly labels an input the gate mishandles. For a policy violation, only one rule may fail. A valid input that the implementation rejects counts as one separate class. Require a correctly labeled passing neighbor differing in exactly one field to count the fault as paired. Duplicates add no credit. The supplied example can be the neighbor. The separate `authored` list counts only pairs with a new passing input. The metric `cumulative_hits` adds per-round unique counts, not unique faults across the campaign.
+
+`.auto/measure.sh` measures the median paired count on `intake` and emits the size metric only if at least six faults are paired in the median round and all labels are correct. Missing reads, tool failures that prevent completion, unauthorized writes and invalid submissions invalidate the measurement. `.auto/checks.sh` also runs the offline lab and packed Pi invocation. Freeze both files, the protocol, model and fixtures for a campaign. A broken baseline requires a new campaign, not a lower floor.
+
+A keep is provisional. Before promotion, review the entire guide for lost safeguards. Run the same task on the base and proposed revisions using fresh directories, then use a different model for the reserved `booking` contract. Do not tune on that contract. Require no fall in median paired coverage or label accuracy on either task. Compare against no guide separately with `intake-plain` or `booking-plain`. The absolute six-case floor is calibrated for intake, not a cross-project ranking. Check isolation and approval boundaries, coverage, drift detection, exception handling and baseline policy in a separate review. These data-only tasks cannot prove those safeguards survived.
+
+```sh
+node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$scratch/transfer" booking 3
+```
+
+Change the output path for each revision. Run `node lab/agentize/measure.mjs "$scratch/transfer"` to recompute the scores. Inspect `paired`, `hits`, `errors` and scope in every result. Only promote the reviewed skill changes through a normal PR. Never push the experimental history. Develop new projects and graders in separate changes, recalibrate, then freeze them before the next skill attempt.
+
 ## Decide what to change
 
 Freeze the tasks, expected outcomes and decision rule before running. Pilot once for floor or ceiling effects. A perfect control leaves no room to show improvement. Keep that case for regressions, not as evidence for a longer guide.
