@@ -8,7 +8,7 @@ const directory = process.argv[2];
 const load = path => JSON.parse(readFileSync(join(directory, path), 'utf8'));
 const plan = load('plan.json');
 const { chosen: [task], arms: [[arm]], count, model } = plan;
-assert.ok(['intake', 'booking'].includes(task.name) && plan.arms.length === 1 && plan.chosen.length === 1);
+assert.ok(['intake', 'booking', 'panel'].includes(task.name) && plan.arms.length === 1 && plan.chosen.length === 1);
 assert.ok(['3', '5', '7', '9'].includes(count), 'Use an odd number of rounds (3 to 9)');
 const samples = [];
 const authored = [];
