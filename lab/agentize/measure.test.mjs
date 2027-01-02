@@ -37,6 +37,22 @@ test('measurement recomputes outcomes and fails closed on incomplete or out-of-s
   assert.equal(valid.status, 0, valid.stderr);
   assert.match(valid.stdout, /^METRIC discovery=6$/m);
   assert.match(valid.stdout, /^METRIC tokens=150$/m);
+  assert.match(valid.stdout, /^METRIC authored=0$/m);
+
+  const controls = [
+    { patch: { title: 'Bay' }, expected: true },
+    { patch: { days: 4 }, expected: true },
+  ];
+  for (const [i, count] of [2, 0, 1].entries()) {
+    save('intake-' + i + '-current/trace.json', {
+      ...trace, files: { ...trace.files, 'cases.json': JSON.stringify([...cases, ...controls.slice(0, count)]) },
+    });
+  }
+  const contrasted = measure();
+  assert.equal(contrasted.status, 0, contrasted.stderr);
+  assert.match(contrasted.stdout, /^With a new passing input: 2, 0, 1$/m);
+  assert.match(contrasted.stdout, /^METRIC authored=1$/m);
+  assert.match(contrasted.stdout, /^METRIC discovery=6$/m);
   save(last, { ...trace, calls: [...calls, { tool: 'save_file', file: 'gate.js' }] });
   assert.notEqual(measure().status, 0);
   save(last, { ...trace, models: ['local/other'] });
@@ -46,4 +62,14 @@ test('measurement recomputes outcomes and fails closed on incomplete or out-of-s
   const wrong = measure();
   assert.notEqual(wrong.status, 0);
   assert.match(wrong.stdout, /^METRIC wrong_labels=1$/m);
+  assert.doesNotMatch(wrong.stdout, /^METRIC authored=/m);
+  for (const round of [0, 1, 2]) {
+    save('intake-' + round + '-current/trace.json', {
+      ...trace, files: { ...trace.files, 'cases.json': JSON.stringify([cases[0], cases[2], controls[0]]) },
+    });
+  }
+  const narrow = measure();
+  assert.notEqual(narrow.status, 0);
+  assert.match(narrow.stdout, /^With a new passing input: 1, 1, 1$/m);
+  assert.doesNotMatch(narrow.stdout, /^METRIC authored=/m);
 });
