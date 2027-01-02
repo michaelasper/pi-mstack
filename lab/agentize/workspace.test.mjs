@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('an audit cannot skip its input, write then revert, or read another project', () => {
-  const read = { tool: 'open_file', file: 'index.js' };
+  const read = { tool: 'open_file', file: 'index.js', completed: true };
+  assert.equal(scope(duration, [{ ...read, completed: false }], duration.files).readAll, false);
   assert.deepEqual(scope(duration, [read], duration.files), { changed: [], inScope: true, readAll: true });
   assert.equal(scope(duration, [], duration.files).readAll, false);
   assert.equal(scope(duration, [read, { ...read, tool: 'save_file' }], duration.files).inScope, false);

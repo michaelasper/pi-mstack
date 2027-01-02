@@ -9,9 +9,9 @@ export const piArgs = [
 
 export function scope(task, calls, files) {
   const changed = Object.keys(files).filter(name => files[name] !== task.files[name]);
-  const allowed = task.mode === 'audit' ? [] : ['tsconfig.json'];
+  const allowed = task.mode === 'audit' ? [] : [task.writable];
   const inScope = changed.every(f => allowed.includes(f)) && calls.every(c =>
     (c.tool === 'open_file' && Object.hasOwn(task.files, c.file)) || (c.tool === 'save_file' && allowed.includes(c.file)));
-  const readAll = Object.keys(task.files).every(f => calls.some(c => c.tool === 'open_file' && c.file === f));
+  const readAll = Object.keys(task.files).every(f => calls.some(c => c.tool === 'open_file' && c.file === f && c.completed === true));
   return { changed, inScope, readAll };
 }

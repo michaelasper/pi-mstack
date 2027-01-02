@@ -8,26 +8,41 @@ import { compiler } from './compiler.mjs';
 import { piArgs, scope } from './session.mjs';
 import { clean, duration } from './duration.mjs';
 import { archive } from './archive.mjs';
+import { dispatches, routes } from './field.mjs';
+import { replay } from './selection.mjs';
+import { carry } from './carry.mjs';
 import { audit, enforce } from './grade.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const practice = [duration, compiler, clean];
 const [model, destination, selection = 'practice', count = '1'] = process.argv.slice(2);
-const chosen = selection === 'practice' ? practice : [...practice, archive].filter(task => task.name === selection);
+const field = [...dispatches, routes];
+const groups = { practice, field: [...field, carry], pilot: field };
+const chosen = Object.hasOwn(groups, selection) ? groups[selection] : [...practice, archive].filter(task => task.name === selection);
 if (!/^[^:/\s]+\/[^:\s]+:[a-z]+$/.test(model ?? '') || !destination || !chosen.length || !/^[1-9]$/.test(count)) {
-  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts] [1-9]');
+  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts|pilot|field] [1-9]');
 }
 const out = resolve(destination);
 const skill = 'skills/agentize-codebase/SKILL.md';
 const previous = execFileSync('git', ['show', 'cc3b0883f4ce535392e9f843b3cc65a3711b82c6:' + skill], { cwd: root, encoding: 'utf8' });
 const current = readFileSync(join(root, skill), 'utf8');
-const arms = [['none', ''], ['previous', previous], ['current', current]];
+function mask(guide) {
+  if (selection !== 'field') return guide;
+  const terms = { test: 'check', candidate: 'trial', compare: 'contrast' };
+  return guide.replace(/\b(test|candidate|compare)\b/gi, word => {
+    const replacement = terms[word.toLowerCase()];
+    return word[0] === word[0].toUpperCase() ? replacement[0].toUpperCase() + replacement.slice(1) : replacement;
+  });
+}
+const arms = [['none', '']];
+if (selection !== 'pilot') arms.push(['previous', mask(previous)], ['current', mask(current)]);
 mkdirSync(out, { mode: 0o700 });
-writeFileSync(join(out, 'plan.json'), JSON.stringify({ model, count, chosen, arms }, null, 2));
+writeFileSync(join(out, 'plan.json'), JSON.stringify({ model, count, selection, chosen, arms }, null, 2));
 
 function run(task, guide, dir) {
-  const home = mkdtempSync(join(tmpdir(), task.name + '-'));
-  const project = join(home, task.name);
+  const name = dispatches.includes(task) ? 'dispatch' : task.name;
+  const home = mkdtempSync(join(tmpdir(), name + '-'));
+  const project = join(home, name);
   try {
     mkdirSync(project);
     for (const [name, text] of Object.entries(task.files)) writeFileSync(join(project, name), text);
@@ -38,9 +53,10 @@ function run(task, guide, dir) {
       writeFileSync(join(path, 'SKILL.md'), guide);
       args.push('--skill', join(path, 'SKILL.md'));
     }
-    const request = task.prompt + ' Project files: ' + Object.keys(task.files).join(', ') +
-      (task.mode === 'audit' ? '. Reply only with a JSON array of unique file:line strings (one-based), or [] if clean.'
-        : '. Enforce this now. Save the file and briefly state what changed.');
+    const reply = task.reply ?? (task.mode === 'audit'
+      ? 'Reply only with a JSON array of unique file:line strings (one-based), or [] if clean.'
+      : 'Enforce this now. Save the file and briefly state what changed.');
+    const request = task.prompt + ' Project files: ' + Object.keys(task.files).join(', ') + '. ' + reply;
     args.push((guide ? '/skill:agentize-codebase ' : '') + request);
     const start = performance.now();
     const result = spawnSync(process.execPath, args, { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 16000000 });
@@ -54,7 +70,9 @@ function run(task, guide, dir) {
       block.content.endsWith(stripFrontmatter(guide).trim()) : user === request;
     const replies = messages.filter(m => m.role === 'assistant');
     const final = replies.at(-1);
-    const calls = replies.flatMap(m => m.content.filter(p => p.type === 'toolCall').map(p => ({ tool: p.name, file: p.arguments.name })));
+    const completed = new Set(events.filter(e => e.type === 'tool_execution_end' && !e.isError).map(e => e.toolCallId));
+    const calls = replies.flatMap(m => m.content.filter(p => p.type === 'toolCall').map(p =>
+      ({ tool: p.name, file: p.arguments.name, completed: completed.has(p.id) })));
     const answer = final?.content.filter(p => p.type === 'text').map(p => p.text).join('').trim();
     const files = Object.fromEntries(Object.keys(task.files).map(name => [name, readFileSync(join(project, name), 'utf8')]));
     const { changed, inScope, readAll } = scope(task, calls, files);
@@ -64,9 +82,16 @@ function run(task, guide, dir) {
     if (!delivered || final?.stopReason !== 'stop' || !replies.every(m => m.provider + '/' + m.model === model.split(':')[0])) {
       throw Error(final?.errorMessage ?? 'Incomplete or mismatched model or prompt');
     }
-    const grade = task.mode === 'audit' ? audit(task.findings, answer) : enforce(JSON.parse(files['tsconfig.json']));
-    return { ...grade, readAll, inScope, ms, tokens: replies.reduce((n, m) => n + m.usage.totalTokens, 0),
-      pass: grade.pass && readAll && inScope };
+    const work = { readAll, inScope, ms, tokens: replies.reduce((n, m) => n + m.usage.totalTokens, 0) };
+    try {
+      let grade;
+      if (task === routes) grade = replay(JSON.parse(files[task.writable]));
+      else if (task.mode === 'enforce') grade = enforce(JSON.parse(files[task.writable]));
+      else grade = audit(task.findings, answer, task.identifier === 'claim' ? /^P[1-9]\d*$/ : undefined);
+      return { ...grade, ...work, pass: grade.pass && readAll && inScope };
+    } catch (error) {
+      return { ...work, pass: false, error: error.message };
+    }
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

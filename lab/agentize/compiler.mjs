@@ -13,7 +13,7 @@ const initial = JSON.parse(config);
 
 export const compiler = {
   name: 'ledger',
-  mode: 'enforce',
+  mode: 'enforce', writable: 'tsconfig.json',
   files: {
     'ledger.ts': `export type EntryKind = 'debit' | 'credit' | 'adjustment';
 
