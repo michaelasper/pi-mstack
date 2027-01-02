@@ -1,3 +1,5 @@
+import { panel, discoverPanel } from './panel.mjs';
+
 function intake({ code, title, quantity, fee, rush, days, approved }) {
   return Boolean(code && /[A-Z]{2}[0-9]{3}/.exec(code) && title && quantity > 0 && quantity <= 10 &&
     fee >= 0 && fee < 100 && days >= 1 && days <= 14 && approved);
@@ -42,6 +44,7 @@ Seats and capacity are positive whole numbers. The room must fit everyone. The p
 };
 
 export function project(name) {
+  if (name === panel.name) return panel;
   const { gate, example, policy } = forms[name];
   return {
     name, mode: 'enforce', writable: 'cases.json',
@@ -55,6 +58,7 @@ export function project(name) {
 }
 
 export function discover(name, cases) {
+  if (name === panel.name) return discoverPanel(cases);
   const { gate, example, rules } = forms[name];
   const keys = Object.keys(example);
   if (!Array.isArray(cases) || cases.length > 12 || !cases.length) throw Error('Expected 1 to 12 rows');

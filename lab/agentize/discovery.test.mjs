@@ -25,6 +25,22 @@ test('credit distinct isolated failures only with a one-field passing neighbor',
   assert.equal(discover('intake', [base, row({ quantity: 1.5 }, true)]).pass, false);
 });
 
+test('only a distinct, accurate, accepted neighbor can witness an authored contrast', () => {
+  const [base, row] = suite('intake');
+  const failure = row({ title: ' ' });
+  const controls = [
+    row({ title: 'Lake' }, true),
+    row({ title: 'Bay', quantity: 5 }, true),
+    row({ title: 'Bay' }),
+    row({ title: '   ' }, true),
+  ];
+  assert.deepEqual(discover('intake', [base, failure, ...controls]).authored, []);
+  const passing = row({ title: 'Bay' }, true);
+  assert.deepEqual(discover('intake', [base, failure, passing, passing, failure]).authored, ['title']);
+  const acceptedBoundary = row({ fee: 100 }, true);
+  assert.deepEqual(discover('intake', [base, acceptedBoundary, row({ fee: 99 }, true)]).authored, ['valid-rejected']);
+});
+
 test('a different contract requires different counterexamples', () => {
   const [base, row] = suite('booking');
   const report = discover('booking', [

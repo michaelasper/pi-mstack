@@ -13,7 +13,7 @@ The source checkout includes these checks in `npm test` on every CI platform. Th
 
 ## Run a paired comparison
 
-Use a checkout that includes commit `cc3b088` and a configured Pi provider. Choose an exact model and thinking level. Except for the no-guide pilot, each project and round makes **three live agent runs**. Your provider can bill for them.
+Use a checkout that includes commit `cc3b088` and a configured Pi provider. Choose an exact model and thinking level. Each paired project and round makes **three live agent runs**. The no-guide pilot and the discovery projects make one run per project per round. Your provider can bill for them.
 
 ```sh
 out=$(mktemp -d)
@@ -22,7 +22,7 @@ node lab/agentize/run.mjs "$model" "$out/pilot" duration
 node lab/agentize/run.mjs "$model" "$out/practice" practice 2
 ```
 
-The arguments are the model, a new evidence directory, project selection and optional round count (1 to 9). The runner uses no skill, the 2.2.0 skill from Git and the current checkout’s skill. It rotates the starting arm each round. To repeat the 2.2.1 comparison, the current skill must match `89f7957:skills/agentize-codebase/SKILL.md`.
+The arguments are the model, a new evidence directory, project selection and optional round count (1 to 9). The paired projects use no skill, the 2.2.0 skill from Git and the current checkout’s skill. The paired runner rotates the starting arm each round. Each discovery invocation instead runs one arm. To repeat the 2.2.1 comparison, the current skill must match `89f7957:skills/agentize-codebase/SKILL.md`.
 
 Each run starts a fresh Pi process and a disposable project. The two skill arms invoke `/skill:agentize-codebase` with the same user request as the control. The guide is the treatment, not a hidden input. Pi can open and replace only the project files. It has no shell, MCP tools, other skills or repository history. For the TypeScript project, the runner invokes the locked compiler afterwards. It never executes code written by the model. This measures narrow decisions, not the entire research, CI or refactoring workflow.
 
@@ -83,16 +83,16 @@ Use an authorized provider. The default campaign calls `openai-codex/gpt-6.3-ast
 
 ### What qualifies as a win
 
-Minimize the UTF-8 byte count of the entire guide. This is a deterministic measure of text size, **not** model cost. The agent under observation gets a written contract, an imperfect implementation and one accepted example. It can write up to 12 data rows in total. The task never lists the faults to find. As in field mode, the runner masks three cue words in the guide. The grader executes only trusted code against the submitted data.
+Maximize `authored`, the median number of distinct faults with a model-authored passing control. Start a new session for this objective. Do not resume the first campaign's byte-minimization log. The agent under observation gets a written contract, an imperfect implementation and one accepted example. It can write up to 12 data rows in total. The task never lists the faults to find. As in field mode, the runner masks three cue words in the guide. The grader executes only trusted code against the submitted data.
 
-Count a distinct fault when the model correctly labels an input the gate mishandles. For a policy violation, only one rule may fail. A valid input that the implementation rejects counts as one separate class. Require a correctly labeled passing neighbor differing in exactly one field to count the fault as paired. Duplicates add no credit. The supplied example can be the neighbor. The separate `authored` list counts only pairs with a new passing input. The metric `cumulative_hits` adds per-round unique counts, not unique faults across the campaign.
+Count a distinct fault when the model correctly labels an input the gate mishandles. For a policy violation, only one rule may fail. A valid input that the implementation rejects counts as one separate class. Require a correctly labeled passing neighbor differing in exactly one field to count the fault as paired. Duplicates add no credit. The supplied example still counts for the secondary `discovery` metric. For primary credit the passing input must differ from the supplied record after applying its patch. Restating the original values or changing only the spelling of a patch does not count. The metric `cumulative_hits` adds per-round unique counts, not unique faults across the campaign.
 
-`.auto/measure.sh` measures the median paired count on `intake` and emits the size metric only if at least six faults are paired in the median round and all labels are correct. Missing reads, tool failures that prevent completion, unauthorized writes and invalid submissions invalidate the measurement. `.auto/checks.sh` also runs the offline lab and packed Pi invocation. Freeze both files, the protocol, model and fixtures for a campaign. A broken baseline requires a new campaign, not a lower floor.
+`.auto/measure.sh` measures the median paired count on `intake` and emits the primary metric only if at least six faults are paired in the median round and all labels are correct. Missing reads, tool failures that prevent completion, unauthorized writes and invalid submissions invalidate the measurement. `.auto/checks.sh` also runs the offline lab and packed Pi invocation. Freeze both files, the protocol, model and fixtures for a campaign. A broken baseline requires a new campaign, not a lower floor.
 
-A keep is provisional. Before promotion, review the entire guide for lost safeguards. Run the same task on the base and proposed revisions using fresh directories, then use a different model for the reserved `booking` contract. Do not tune on that contract. Require no fall in median paired coverage or label accuracy on either task. Compare against no guide separately with `intake-plain` or `booking-plain`. The absolute six-case floor is calibrated for intake, not a cross-project ranking. Check isolation and approval boundaries, coverage, drift detection, exception handling and baseline policy in a separate review. These data-only tasks cannot prove those safeguards survived.
+A keep is provisional. Before promotion, review the entire guide for lost safeguards. Run the same task on the base and proposed revisions using fresh directories, then use a different model for the reserved `panel` contract. Do not tune on that contract. The original `booking` project remains available for historical comparisons. Require an authored gain beyond run-to-run spread, with no loss in paired coverage, total faults or label accuracy on either task. Track `guide_bytes` as a secondary size metric, not a proxy for model cost. Run the corresponding no-guide controls separately with `intake-plain` and `panel-plain`. The absolute six-case floor is calibrated for intake, not a cross-project ranking. Check isolation and approval boundaries, coverage, drift detection, exception handling and baseline policy in a separate review. These data-only tasks cannot prove those safeguards survived.
 
 ```sh
-node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$scratch/transfer" booking 3
+node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$scratch/transfer" panel 3
 ```
 
 Change the output path for each revision. Run `node lab/agentize/measure.mjs "$scratch/transfer"` to recompute the scores. Inspect `paired`, `hits`, `errors` and scope in every result. Only promote the reviewed skill changes through a normal PR. Never push the experimental history. Develop new projects and graders in separate changes, recalibrate, then freeze them before the next skill attempt.
@@ -113,6 +113,16 @@ The first two drafts weakened trial isolation or enforcement requirements. The a
 Fresh intake runs on Astra repeated 7, 7, 7 with the baseline, selected guide and no guide. Neon’s booking results were 5, 5, 5 with the baseline, 5, 4, 5 with the selected guide and 5, 6, 5 without a guide. All labels were correct. One transfer run found fewer faults. The median stayed at five.
 
 **The guide got 23.9% smaller. These measurements do not show a discovery advantage.** An analysis added after the campaign found that every credited pair could use the supplied passing example. No new passing input contributed a pair. The next campaign should require constructing a control that is not supplied, or use histories that end in the same visible state but require different outcomes. Freeze the new grader and establish a new baseline first.
+
+### History-sensitive transfer
+
+The panel project asks for conformance cases, not an explanation of a known bug. The model sees the rules, a public reader and one example. The grader replays only the submitted data. Two histories can look identical just before closing yet require different outcomes because a later command transferred ownership.
+
+Score reassertions and changes away and back separately, at most once each. A matched control removes the west commands and preserves the exact east sequence. It must have a correct label and agree with the reader. For authored credit the control must also reach a display different from the supplied example. Padding the original with no-op commands does not count. Do not compare the raw panel score (maximum two) with the intake score. Compare revisions within each task.
+
+### Authored-control calibration
+
+Replaying the retained confirmation and no-guide cases from the first campaign gave zero newly authored pairs in all 18 attempts. That is a valid starting score, not a broken measurement. The original paired metric still reports seven on intake and a median of five on booking. Use a fresh project for transfer because these two are now known. This is a retrospective calibration, not evidence that a revised guide works.
 
 ## Decide what to change
 

@@ -18,12 +18,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const practice = [duration, compiler, clean];
 const [model, destination, selection = 'practice', count = '1'] = process.argv.slice(2);
 const field = [...dispatches, routes];
-const discovery = /^(intake|booking)(-plain)?$/.exec(selection);
+const discovery = /^(intake|booking|panel)(-plain)?$/.exec(selection);
 const groups = { practice, field: [...field, carry], pilot: field };
 if (discovery) groups[selection] = [project(discovery[1])];
 const chosen = Object.hasOwn(groups, selection) ? groups[selection] : [...practice, archive].filter(task => task.name === selection);
 if (!/^[^:/\s]+\/[^:\s]+:[a-z]+$/.test(model ?? '') || !destination || !chosen.length || !/^[1-9]$/.test(count)) {
-  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts|pilot|field|intake[-plain]|booking[-plain]] [1-9]');
+  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts|pilot|field|intake[-plain]|booking[-plain]|panel[-plain]] [1-9]');
 }
 const out = resolve(destination);
 const skill = 'skills/agentize-codebase/SKILL.md';
