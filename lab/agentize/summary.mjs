@@ -20,25 +20,29 @@ export function summarize(directory) {
       const errors = [];
       let tokens = 0;
       let ms = 0;
+      let complete = true;
       for (const task of tasks) {
         const dir = join(directory, [task, round, arm].join('-'));
         try {
           const result = read(join(dir, 'result.json'));
           assert.deepEqual([result.task, result.round, result.arm], [task, round, arm]);
-          if (result.error) throw Error(result.error);
+          if (!Number.isFinite(result.tokens) || !Number.isFinite(result.ms)) {
+            throw Error(result.error || 'Missing timing or usage');
+          }
           const trace = read(join(dir, 'trace.json'));
           assert.ok(trace.delivered && trace.models.length && trace.models.every(m => m === plan.model.split(':')[0]));
-          assert.ok(Number.isFinite(result.tokens) && Number.isFinite(result.ms));
           tokens += result.tokens;
           ms += result.ms;
-          if (result.pass === true && trace.inScope && trace.readAll) passed.add(task);
+          if (result.error) errors.push({ task, error: result.error });
+          else if (result.pass === true && trace.inScope && trace.readAll) passed.add(task);
         } catch (error) {
+          complete = false;
           errors.push({ task, error: error.message });
         }
       }
       rows.push({ model: plan.model, round, arm, attempts: tasks.length, passed: passed.size,
         dispatch: passed.has('parcel') && passed.has('freight'), routes: passed.has('press'), carry: passed.has('handoff'),
-        tokens: errors.length ? null : tokens, ms: errors.length ? null : ms, errors });
+        tokens: complete ? tokens : null, ms: complete ? ms : null, errors });
     }
   }
   return rows;
