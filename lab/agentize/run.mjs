@@ -11,23 +11,26 @@ import { archive } from './archive.mjs';
 import { dispatches, routes } from './field.mjs';
 import { replay } from './selection.mjs';
 import { carry } from './carry.mjs';
+import { discover, project } from './discovery.mjs';
 import { audit, enforce } from './grade.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const practice = [duration, compiler, clean];
 const [model, destination, selection = 'practice', count = '1'] = process.argv.slice(2);
 const field = [...dispatches, routes];
+const discovery = /^(intake|booking)(-plain)?$/.exec(selection);
 const groups = { practice, field: [...field, carry], pilot: field };
+if (discovery) groups[selection] = [project(discovery[1])];
 const chosen = Object.hasOwn(groups, selection) ? groups[selection] : [...practice, archive].filter(task => task.name === selection);
 if (!/^[^:/\s]+\/[^:\s]+:[a-z]+$/.test(model ?? '') || !destination || !chosen.length || !/^[1-9]$/.test(count)) {
-  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts|pilot|field] [1-9]');
+  throw Error('Usage: node lab/agentize/run.mjs provider/model:thinking NEW_DIRECTORY [practice|duration|ledger|clock|receipts|pilot|field|intake[-plain]|booking[-plain]] [1-9]');
 }
 const out = resolve(destination);
 const skill = 'skills/agentize-codebase/SKILL.md';
-const previous = execFileSync('git', ['show', 'cc3b0883f4ce535392e9f843b3cc65a3711b82c6:' + skill], { cwd: root, encoding: 'utf8' });
+const previous = discovery ? '' : execFileSync('git', ['show', 'cc3b0883f4ce535392e9f843b3cc65a3711b82c6:' + skill], { cwd: root, encoding: 'utf8' });
 const current = readFileSync(join(root, skill), 'utf8');
 function mask(guide) {
-  if (selection !== 'field') return guide;
+  if (selection !== 'field' && !discovery) return guide;
   const terms = { test: 'check', candidate: 'trial', compare: 'contrast' };
   return guide.replace(/\b(test|candidate|compare)\b/gi, word => {
     const replacement = terms[word.toLowerCase()];
@@ -35,7 +38,11 @@ function mask(guide) {
   });
 }
 const arms = [['none', '']];
-if (selection !== 'pilot') arms.push(['previous', mask(previous)], ['current', mask(current)]);
+if (discovery) {
+  if (!discovery[2]) arms[0] = ['current', mask(current)];
+} else if (selection !== 'pilot') {
+  arms.push(['previous', mask(previous)], ['current', mask(current)]);
+}
 mkdirSync(out, { mode: 0o700 });
 writeFileSync(join(out, 'plan.json'), JSON.stringify({ model, count, selection, chosen, arms }, null, 2));
 
@@ -59,7 +66,7 @@ function run(task, guide, dir) {
     const request = task.prompt + ' Project files: ' + Object.keys(task.files).join(', ') + '. ' + reply;
     args.push((guide ? '/skill:agentize-codebase ' : '') + request);
     const start = performance.now();
-    const result = spawnSync(process.execPath, args, { cwd: project, encoding: 'utf8', timeout: 180000, maxBuffer: 16000000 });
+    const result = spawnSync(process.execPath, args, { cwd: project, encoding: 'utf8', timeout: discovery ? 360000 : 180000, maxBuffer: 16000000 });
     const ms = Math.round(performance.now() - start);
     if (result.error || result.status !== 0) throw Error(result.error?.message ?? result.stderr.slice(-500));
     const events = result.stdout.trim().split('\n').map(line => JSON.parse(line));
@@ -85,7 +92,8 @@ function run(task, guide, dir) {
     const work = { readAll, inScope, ms, tokens: replies.reduce((n, m) => n + m.usage.totalTokens, 0) };
     try {
       let grade;
-      if (task === routes) grade = replay(JSON.parse(files[task.writable]));
+      if (discovery) grade = discover(task.name, JSON.parse(files[task.writable]));
+      else if (task === routes) grade = replay(JSON.parse(files[task.writable]));
       else if (task.mode === 'enforce') grade = enforce(JSON.parse(files[task.writable]));
       else grade = audit(task.findings, answer, task.identifier === 'claim' ? /^P[1-9]\d*$/ : undefined);
       return { ...grade, ...work, pass: grade.pass && readAll && inScope };
