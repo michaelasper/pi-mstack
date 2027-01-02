@@ -97,6 +97,23 @@ node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$scratch/transfer"
 
 Change the output path for each revision. Run `node lab/agentize/measure.mjs "$scratch/transfer"` to recompute the scores. Inspect `paired`, `hits`, `errors` and scope in every result. Only promote the reviewed skill changes through a normal PR. Never push the experimental history. Develop new projects and graders in separate changes, recalibrate, then freeze them before the next skill attempt.
 
+### First campaign, 2027-01-02
+
+We ran pi-autoresearch 2.4.0 in a disposable clone. A scripted Pi controller invoked the extension’s experiment tools, and separate live Pi sessions produced the cases. Two setup attempts failed before a valid baseline: an empty agent profile had no provider access, then three of five full-record submissions timed out. We retained both crashes in the log. We changed the task to short patches, switched the development model and time limit, and changed the objective to compactness. We did not compare the failed runs with the new campaign. The session cap included both crashes, one valid baseline and three revisions.
+
+| Guide | UTF-8 bytes | Paired faults in three intake runs | Decision |
+| --- | ---: | --- | --- |
+| 2.2.1 | 10,201 | 7, 7, 7 | Baseline |
+| Audit checklist | 9,061 | 8, 7, 8 | Rejected in review |
+| Enforcement table | 7,927 | 8, 8, 7 | Rejected in review |
+| Restored safeguards | 7,767 | 7, 7, 7 | Selected |
+
+The first two drafts weakened trial isolation or enforcement requirements. The automatic checks did not catch this. Manual review restored per-trial isolation, per-check controls, expanded policy drift checks and the required CI entry point.
+
+Fresh intake runs on Astra repeated 7, 7, 7 with the baseline, selected guide and no guide. Neon’s booking results were 5, 5, 5 with the baseline, 5, 4, 5 with the selected guide and 5, 6, 5 without a guide. All labels were correct. One transfer run found fewer faults. The median stayed at five.
+
+**The guide got 23.9% smaller. These measurements do not show a discovery advantage.** An analysis added after the campaign found that every credited pair could use the supplied passing example. No new passing input contributed a pair. The next campaign should require constructing a control that is not supplied, or use histories that end in the same visible state but require different outcomes. Freeze the new grader and establish a new baseline first.
+
 ## Decide what to change
 
 Freeze the tasks, expected outcomes and decision rule before running. Pilot once for floor or ceiling effects. A perfect control leaves no room to show improvement. Keep that case for regressions, not as evidence for a longer guide.

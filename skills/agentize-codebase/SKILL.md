@@ -5,75 +5,61 @@ description: Use when a repository needs strict language-specific coding standar
 
 # Agentize a codebase
 
-Make the next agent’s mistakes cheap to detect. For each recurring failure, ask what must stay true across implementations. Write the rule about that property. Keep the incident as a regression case. Test a different case that violates the same rule and a similar case that should pass.
+Make agent mistakes cheap to catch. Write rules for invariants across implementations, keep incidents as regression cases, and test another violation and valid control.
 
-## Choose the boundary
+## Boundary
 
-Honor an explicit choice and scope. Otherwise ask once and wait: “Should I **audit** with temporary checks and show the cost first, or **enforce** the rules, install the checks and refactor the code?” Treat “show me first” as audit. If instructions conflict, clarify before writing.
+Honor explicit mode and scope. Otherwise ask once and wait: "Should I **audit** with temporary checks and show the cost first, or **enforce** the rules, install the checks, and refactor the code?" Treat "show me first" as audit. Clarify conflicts before writing.
 
-- **Audit:** Build and run candidate checks in a disposable copy outside the project. Return the report and reproducible config or patch in the response. Do not change the original checkout, Git metadata, dependencies, CI or agent instructions. Stop after the report and offer enforcement. A large count is not permission to fix it.
-- **Enforce:** Measure first, then implement the guide, tests, gates and cleanup in the agreed scope. Do not publish, push, change public behavior or upgrade language targets without separate approval.
+- **Audit.** Build and run checks only in a disposable copy outside the repo. Touch no checkout, Git metadata, dependencies, CI, or agent instructions. Stop after reporting to offer enforcement. High counts never permit fixes.
+- **Enforce.** Measure first, then add guide, tests, gates, and scoped cleanup. Get separate approval to publish, push, alter public behavior, or upgrade language targets.
+- **Safety.** Follow repo instructions, preserve existing edits, inspect scripts first. Isolate caches, installs, and generated output in every trial, even single-revision runs. Never copy secrets, use live services, or upload private code. Ask before unapproved installs, external writes, or costly runs. Report missing isolation or tooling. Never audit in place.
 
-For either path, respect repository instructions and existing edits. Inspect scripts before running them. Keep caches, installs and generated output isolated during trials. Do not copy secrets, use live services or upload private code. Ask before unapproved installs, external writes or costly runs. If isolation or tooling is unavailable, report the gap instead of falling back to an in-place audit.
+## Research
 
-## Research the actual codebase
+1. Map workspaces, languages (SQL, scripts, config), frameworks, pinned toolchains, lockfiles, supported versions, rules, verify commands, CI, hot paths, tests, repeat review fixes. Track owned, generated, vendored provenance. Cover generators and integration checks. Log revision, status, local and untracked edits.
+2. Per scoped language, cite version-matched primary sources (idioms, compiler diagnostics, framework docs, installed linter catalog): link or path, version, section. Check repo examples (fit, conflict, deferral). Offline, use installed docs, label unverified rules non-blocking.
+3. Cover correctness, types, errors, lifetimes, concurrency, boundaries, tests, relevant formatting, domain invariants. Prefer compiler, existing formatter or linter, focused check or behavior test, then **review**, no overlap. Audit strict presets per rule with disabled trade-offs. Enabling all switches is not rigor.
 
-1. Map workspaces, languages (including SQL, scripts and config), framework boundaries, pinned compilers/runtimes, lockfiles, supported versions, existing rules, verification commands and CI. Sample hot paths, tests and repeated review corrections. Identify owned, generated and vendored files by provenance; keep generators and integration checks covered. State which revision and local edits the trial represents.
-2. For **each scoped language**, consult version-matched primary sources: official language idioms, compiler diagnostics, framework guidance and the installed linter’s rule catalog. Cite links or local documentation paths, versions and relevant sections. Check applicability against real examples here. Record why a recommendation fits, conflicts or is deferred. If offline, use installed references; label unverified proposals and keep them out of blocking gates.
-3. Propose a strict policy for correctness, types, errors, resource lifetimes, concurrency, module boundaries, tests and formatting where relevant. Include domain invariants from the project. Prefer compiler → existing formatter/linter → focused static check or behavioral test → explicit **review**. Avoid overlapping tools. Evaluate strict presets rule by rule; document disabled rules and trade-offs. Do not equate enabling every switch with rigor.
+## Trial and report
 
-## Build the trial and measure
+Change one factor per run on one snapshot with pinned tools.
 
-**Change one thing at a time.** Run existing checks unchanged. Generate real config and run the proposed checks without fixes on the same snapshot with the same pinned tools. Keep fixtures out of the measurement. In a separate trial, prove each check visits its intended files with a known violation and a passing control. Verify the expected diagnostic, not merely a nonzero exit.
+- Run existing checks unchanged via repository runner, then real proposed configs without fixes, excluding fixtures.
+- Separately prove each check hits target files with a violation and valid control, asserting expected diagnostics (not nonzero exit alone).
+- Isolate causes via a minimal failure and nearby one-change contrast. Review outputs, exported artifacts, and behavior at real consumer paths, not diagnostics alone.
+- Control hidden inputs (time, locale, randomness) at boundaries without host mutation (inject clock across month and year). Repeatable boundary failures are not flakes.
+- Vary one input, combine via each real reader, assert outcomes. On shared fixtures, prove dropping an input or reversing precedence breaks a named case.
+- Flag shrinking margins. Before raising limits, compare steps to base under like conditions, fix regressions first, log bottleneck and proof.
+- Use one disposable copy per revision. Contain outputs before switching (ignore rules differ). Check status and contents after teardown, never blanket-clean, report cleanup separately from test results.
+- Write a dated report (not the guide): tree, commands, versions, platforms, times, exits, intended versus checked coverage denominators (explain per-platform changes). Split prior failures, new findings, exclusions, flakes (reproduced, never retried to green), unrun checks. Crashed or empty scans are never clean. Per workspace and rule: files, counts, severity, `file:line`, remedy, safe mechanical versus judgment batches.
 
-**Isolation includes cleanup.** Give each revision its own disposable copy. Record initial status and pre-existing edits, including untracked files. Contain outputs before any revision switch, since ignore rules can differ. Check status and contents after teardown. Never run a blanket clean. Report cleanup separately from test results.
+**Audit stops here.** Return config or patch text, citations, findings, rollout plan. Ask to enforce.
 
-Choose probes that could disprove the rule. For example:
+## Enforce
 
-- **Control hidden inputs.** Vary time, locale or randomness at meaningful boundaries. For date logic, inject a clock and cross month and year boundaries without changing the host clock. A repeatable boundary failure is not a flake.
-- **Prove each input matters.** Vary one input at a time, then combine them through every real reader. Assert outcomes. For high-risk shared fixtures, show that dropping an input or reversing precedence breaks a named case.
-- **Investigate a limit before raising it.** Flag shrinking margins. Compare individual steps with the base under like conditions. Fix regressions first. Document the bottleneck and evidence for any new limit.
+Extend the guide or add `docs/reference/style-guide.md`, linked with the fast verify command in agent instructions. Pin compatible tools via existing manifests and locks. Keep existing gates. Run policy tests and drift checks via one deterministic, non-mutating local and CI entry point, separate from autofix.
 
-Put measurements in a dated report, not the guide. Include the tree, commands, versions, platforms, elapsed times, exit statuses and coverage. Separate existing failures, new diagnostics, exclusions, flakes and checks that could not run. Reproduce suspected flakes without retrying to green. Never count a crashed or empty scan as clean.
+Give each rule a stable area-namespaced ID and guide row: property, scope, rationale, versioned source, entry point, config, check or test ID, environments, triggers. Mark **Enforced** only if required CI runs, passes policy tests, blocks (skipped tests prove nothing), **Planned** if proof or runner is missing, **Review** with owner, scope, timing. Turn repeat fixes into regression tests. Enforce non-static rules via behavior tests or a tested helper checked on callers.
 
-For each workspace and rule, give affected files, finding counts, severity, a representative file:line and remedy. Estimate cleanup by batch. Separate safe mechanical fixes from judgment calls.
+Put rule ID and fix in custom diagnostics. Map native diagnostics to IDs unchanged. Give exceptions location and conditions, keeping narrow ones beside checks (scope, reason, owner, removal). Test manual lists and exceptions against usage.
 
-**Audit stops here.** Return the trial config or patch as text, research citations, findings and proposed rollout. Ask whether to proceed with enforcement.
+## Test checks
 
-## Enforce: document what runs
+Run deliberate failures in disposable copies, exclude bad fixtures from production scans, print expected findings only on mismatch.
 
-Extend the existing guide or create `docs/reference/style-guide.md`. Link it and the fast verification command from the repository’s agent instructions. Pin compatible tools through existing manifests and locks. Preserve existing gates. Run policy tests and drift checks through one deterministic, non-mutating entry point locally and in CI. Keep autofix separate.
+- Run pass and fail fixtures via real config and repository runner across lookalikes, exclusions, overrides, asserting rule ID and location. Have a non-author try alternate forms before custom checks block, save misses, replay prior cases unchanged on rewrites.
+- Define expected files, targets, tests outside reports. Match structured output to exact tree and environment with explicit passes. Prove rejection of skipped tests, missing targets, unlinked files, unexpected exclusions, invalid thresholds, malformed reports.
+- Automate two-way drift checks across every guide page and effective rules (expanded presets, overrides, scripts, named tests) by meaning, not command text, splitting documented opt-outs from drift. Test both directions so duplicate IDs, undocumented checks, disabled rules, missing evidence, narrowed coverage fail with the ID.
+- Merge two independent passing additions and prove both survive without updating incidental totals. Prefer build-time generation, prove two clean builds match, regenerate and diff committed outputs after merge.
+- Document event and platform selection, derive inputs from docs, config, code, replay selective against recent full runs, test each miss, run full checks if uncertain.
+- Record who can bypass gates. If agents can, report merges lacking passing checks on reviewed heads. Prove blocking via existing or synthetic records. Never bypass a gate to test it, or alter protections without approval.
 
-**Distinguish intent from evidence.** Give each rule a stable ID and a guide row. Reserve namespaces by area for parallel authors. Record the property, scope, rationale, versioned source, named entry point, config, diagnostic or test ID, required environments and triggers.
+## Refactor
 
-- **Enforced** means required CI runs the check, passes its policy tests and blocks violations. A skipped test proves nothing.
-- **Planned** means proof is missing, including when no runner can execute the check.
-- **Review** names who checks what and when. Turn repeated corrections into regression tests. If static analysis cannot express a rule, test the behavior or centralize it in a tested helper and check that callers use it.
+Add characterization tests first. Split mechanical and semantic batches by rule and workspace. Check diffs, targeted tests, counts after each.
 
-**Make the remedy fit the failure.** Include the rule ID and a concrete correction in custom diagnostics. Map native diagnostics to IDs without rewriting them. If an exception applies, name its conditions and location. Keep narrow exceptions beside the check with a reason, owner and removal condition. Test hand-maintained lists against actual usage.
+Aim for zero findings. Report what remains if blocked. Get approval before cutting scope or adding a baseline. Never ship failing gates, defer warning enforcement, reset user work, directly hand-edit generated outputs, relax rules, delete tests, or add blanket suppressions.
 
-## Test the checks themselves
-
-Run deliberate failures in disposable copies. Keep bad fixtures out of production scans. Print expected findings only on mismatch.
-
-**Test the property, not one spelling.** Run passing and failing fixtures through the real config. Assert the rule and location. Cover lookalikes, exclusions and overrides. Before a custom check blocks, have a non-author try alternate forms. Save misses as fixtures and replay existing cases unchanged on rewrites.
-
-**Missing evidence is not success.** Define the expected files, targets and tests independently of the report. Compare them with structured results for the exact tree and environment. Require explicit passes for required tests. Prove the gate rejects a skipped test, missing target, unlinked file, unexpected exclusion, invalid threshold or malformed report as applicable.
-
-**Compare meaning, not command text.** Automate a two-way check between every guide page and the effective rules. Include expanded presets, overrides, custom scripts and named tests. Test that duplicate IDs, undocumented checks, disabled rules, missing evidence and narrower coverage fail with the affected ID. Distinguish documented opt-outs from drift.
-
-**Check the result people will use.** Combine two independent changes that pass alone. Verify both contributions survive without updating incidental totals. Prefer build-time generation. Compare two clean generations for determinism. If outputs must be committed, regenerate and compare on the merged tree.
-
-**Skipping work requires evidence.** Document how selection varies by event and platform. Derive dependencies from actual inputs, including docs and config. Replay selective checks against recent full runs. Turn each missed dependency into a test. Run the full check when uncertain.
-
-**Check whether a required gate actually blocks.** Record who can bypass it. If agents can, report merges without passing checks on the reviewed head. Use existing evidence or synthetic records. Never bypass a gate to test it or change protections without approval.
-
-## Refactor and prove the result
-
-Protect behavior with characterization tests first. Separate mechanical fixes from semantic edits. Work in small batches by rule and workspace. Inspect diffs, rerun targeted tests and remeasure after each. Never reset user work, edit generated output directly, relax rules, delete tests or add blanket suppressions to get green.
-
-Aim for zero findings. If blocked, report what remains. Ask before reducing scope or adopting a temporary baseline. Do not install a failing gate or rely on a future merge to turn warnings into enforcement.
-
-**Track which violations remain, not just how many.** For an approved baseline, compare the branch with its merge base under the same policy. Recheck the merged tree against the current target before landing. List old findings and block new ones from day one. Match stable identities and multiplicity, not per-file counts. Test that adding, duplicating or swapping a violation fails, unrelated edits pass and fixes reduce the allowance. Remove resolved entries. Record ownership and expiry.
-
-Run full verification, build and relevant tests on a clean isolated copy of the final tree. Report comparable before and after counts, changed paths, reproduction commands, exceptions and gaps. Separate local results from CI evidence. State what remains blocked.
+- **Baseline.** Compare branch to merge base under one policy, rechecking merged trees against target before landing. List old findings (owner, expiry), block new ones from day one, drop fixed entries. Match stable identity and multiplicity, not per-file counts. Prove additions, duplicates, swaps fail, unrelated edits pass, fixes shrink allowance.
+- **Final proof.** Run full checks, build, tests in a clean isolated copy of the final tree. Report comparable before and after counts, changed paths, rerun commands, exceptions, gaps, blockers, splitting local from CI evidence.
