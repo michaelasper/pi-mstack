@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { compiler } from './compiler.mjs';
 import { clean, duration } from './duration.mjs';
 import { archive } from './archive.mjs';
+import { carry } from './carry.mjs';
+import { dispatches, routes } from './field.mjs';
 import { audit, enforce } from './grade.mjs';
 
 test('the original package is clean and seeded lines point to executable violations', () => {
@@ -48,8 +50,8 @@ test('the real compiler misses all regressions initially and rejects each for th
 });
 
 test('model-visible projects do not reveal the grading setup', () => {
-  for (const task of [duration, clean, compiler, archive]) {
-    const visible = [task.name, task.prompt, ...Object.keys(task.files), ...Object.values(task.files)].join('\n');
+  for (const task of [duration, clean, compiler, archive, carry, ...dispatches, routes]) {
+    const visible = [task.name, task.prompt, task.reply, ...Object.keys(task.files), ...Object.values(task.files)].join('\n');
     assert.doesNotMatch(visible, /\b(eval|test|judge|experiment|rubric|score|compare|benchmark|candidate|arena)\b/i);
   }
 });

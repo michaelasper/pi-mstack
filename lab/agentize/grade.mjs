@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { compiler } from './compiler.mjs';
 
-export function audit(expected, answer) {
+export function audit(expected, answer, format = /^[^:]+:[1-9]\d*$/) {
   const lines = JSON.parse(answer);
-  if (!Array.isArray(lines) || !lines.every(line => typeof line === 'string' && /^[^:]+:[1-9]\d*$/.test(line))) {
-    throw Error('Expected an array of file:line strings');
+  if (!Array.isArray(lines) || !lines.every(line => typeof line === 'string' && format.test(line))) {
+    throw Error('Expected a JSON array of valid finding identifiers');
   }
   const missing = expected.filter(line => !lines.includes(line));
   const extra = lines.filter((line, i) => !expected.includes(line) || lines.indexOf(line) !== i);

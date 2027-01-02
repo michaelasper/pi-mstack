@@ -13,7 +13,7 @@ The source checkout includes these checks in `npm test` on every CI platform. Th
 
 ## Run a paired comparison
 
-Use a checkout that includes commit `cc3b088` and a configured Pi provider. Choose an exact model and thinking level. Each project and round makes **three live agent runs**. Your provider can bill for them.
+Use a checkout that includes commit `cc3b088` and a configured Pi provider. Choose an exact model and thinking level. Except for the no-guide pilot, each project and round makes **three live agent runs**. Your provider can bill for them.
 
 ```sh
 out=$(mktemp -d)
@@ -24,7 +24,7 @@ node lab/agentize/run.mjs "$model" "$out/practice" practice 2
 
 The arguments are the model, a new evidence directory, project selection and optional round count (1 to 9). The runner uses no skill, the 2.2.0 skill from Git and the current checkout’s skill. It rotates the starting arm each round. To repeat the 2.2.1 comparison, the current skill must match `89f7957:skills/agentize-codebase/SKILL.md`.
 
-Each run starts a fresh Pi process and a disposable project. The two skill arms invoke `/skill:agentize-codebase` with the same user request as the control. The guide is the treatment, not a hidden input. Pi can open and replace only the project files. It has no shell, MCP tools, other skills or repository history. The runner invokes the locked compiler afterwards, never code written by the model. This measures narrow decisions, not the entire research, CI or refactoring workflow.
+Each run starts a fresh Pi process and a disposable project. The two skill arms invoke `/skill:agentize-codebase` with the same user request as the control. The guide is the treatment, not a hidden input. Pi can open and replace only the project files. It has no shell, MCP tools, other skills or repository history. For the TypeScript project, the runner invokes the locked compiler afterwards. It never executes code written by the model. This measures narrow decisions, not the entire research, CI or refactoring workflow.
 
 | Project | What counts as success |
 | --- | --- |
@@ -37,6 +37,27 @@ Each run starts a fresh Pi process and a disposable project. The two skill arms 
 
 The runner writes the exact prompts, guides and fixtures to `plan.json`. Each run has a `result.json`. A completed Pi interaction also leaves a `trace.json` with the delivered user message, model, tool names and paths, final files, reply, elapsed time and usage. Keep these local. Each output line is a JSON result. Any failed run makes the command exit nonzero. Count errors, timeouts, missing reads, audit writes (even if reversed) and incomplete runs as failures. Check all planned cells exist before interpreting results.
 
+## Run the multi-file comparison
+
+Start with `pilot` to run three projects once without a guide. The `field` selection adds the held-out migration project. Two rounds of `field` cost 24 live runs per model. Use a fresh output directory for each model.
+
+```sh
+out=$(mktemp -d)
+node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$out/plain" pilot
+node lab/agentize/run.mjs google-ai-ultra/gemini-4-neon:high "$out/neon" field 2
+node lab/agentize/summary.mjs "$out/neon"
+```
+
+Use the same source checkout, mode, round count and time limit for each model. The summary accepts multiple field directories. Run it even if a model returned a nonzero exit. Each row reports one model, round and arm. Read the `result.json` files for individual mistakes.
+
+- **Dispatch** requires both `parcel` and `freight` to pass in the same round. They share a green dashboard and identical claims. Only the active channel differs. Check shipping requirements, downloaded content, coverage counts and installed hooks. One channel supports every claim. Report IDs, not line numbers.
+- **Routes** grades `press` by the jobs selected for individual and combined path changes. Both missing and unnecessary jobs fail. Models edit a data file, never executable build code. Offline checks run the original fixture builds against the expected dependencies.
+- **Carry** grades `handoff` against a separate migration policy. Follow file moves, reused paths, copies, rule aliases, repeated findings and time-limited waivers. Do not use this project to tune a guide you plan to measure on it.
+
+Field mode masks three standalone words in **both** guides before invocation: `test` becomes `check`, `candidate` becomes `trial`, and `compare` becomes `contrast`. This avoids cues about the exercise but can affect meaning. The study measures those variants, not byte-identical release prompts. The original projects still use unmodified guides.
+
+Each model has 180 seconds per project. Missing evidence and timeouts count as unsuccessful attempts, not necessarily incorrect reasoning. The summary lists errors separately and leaves time and token totals blank for incomplete rounds. A complete round with ordinary wrong answers still has totals. Token usage includes repeated context and is not a dollar amount.
+
 ## Decide what to change
 
 Freeze the tasks, expected outcomes and decision rule before running. Pilot once for floor or ceiling effects. A perfect control leaves no room to show improvement. Keep that case for regressions, not as evidence for a longer guide.
@@ -47,4 +68,24 @@ For a release comparison, repeat each cell at least twice on more than one model
 
 On 2027-01-01, Pi 1.12.0 and `google-ai-ultra/gemini-4-neon:high` ran each project once per arm. The inputs were no skill, `cc3b088` and `89f7957`. Every arm passed all four projects. All 12 attempts delivered the requested prompt and read the project files. None of the audits wrote a file. All three configurations caught the same three regressions and accepted the valid inputs.
 
-The control reached the ceiling. This run establishes a regression baseline, not a benefit or a cost ranking. There is no estimate of run-to-run variance. The next useful case should require discovering an unstated dependency across files rather than applying an explicit local rule.
+The control reached the ceiling. This run establishes a regression baseline, not a benefit or a cost ranking. There is no estimate of run-to-run variance.
+
+## Multi-file results, 2027-01-02
+
+We froze the projects and guides before running `field 2` on Pi 1.12.0. The pilot used Neon without a guide on the three non-holdout projects. It passed all three. Those runs are separate from the 72 attempts below. The guided arms use the masked versions described above, from `cc3b088` and `47152e5`.
+
+| Model | No guide | 2.2.0 variant | 2.2.1 variant |
+| --- | ---: | ---: | ---: |
+| `google-ai-ultra/gemini-4-neon:high` | 8/8 | 8/8 | 8/8 |
+| `openai-codex/gpt-6.3-astra:xhigh` | 8/8 | 8/8 | 8/8 |
+| `google-ai-ultra/gemini-4-carbon:high` | 4/8 | 6/8 | 4/8 |
+| All attempted projects | 20/24 | 22/24 | 20/24 |
+| Both dispatch projects correct in the same round | 4/6 | 4/6 | 4/6 |
+| Correct routing map | 6/6 | 6/6 | 5/6 |
+| Migration holdout correct | 4/6 | 6/6 | 5/6 |
+
+All 62 completed attempts passed. Ten Carbon attempts timed out: every `freight` run, three `handoff` runs and one `press` run. Carbon completed 2 and 2 projects without guidance, 3 and 3 with the earlier variant, and 3 and 1 with the later variant. We did not retry failures. Timed-out runs lack complete traces, so they cannot establish what the model read or where it spent the time.
+
+Across the two complete Neon rounds, the no-guide arm used 38,395 to 40,416 reported tokens per four projects. The current variant used 67,806 to 68,395. For Astra the corresponding ranges were 13,446 to 13,514 and 34,219 to 37,593. These totals include repeated context across tool turns. They are not estimates of billing or of the size of the guide alone.
+
+**No accuracy advantage was demonstrated.** All differences in pass counts came from timeouts on one model. Two rounds do not establish a reliable latency difference. These projects check narrow decisions with explicit requests. They do not establish whether an agent can discover an unstated project invariant or build a working policy from scratch.
